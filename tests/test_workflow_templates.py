@@ -7,6 +7,7 @@ PLUGIN_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORKFLOW_DIR = os.path.join(PLUGIN_ROOT, "example_workflows")
 EXPECTED_WORKFLOWS = {
     "2.5 Model Updates.json",
+    "AgentPlan.json",
     "QuotaSettings.json",
     "Seedance 1.json",
     "Seedance 2.json",
@@ -23,6 +24,9 @@ def load_workflow(name):
 
 class WorkflowTemplateTests(unittest.TestCase):
     CURRENT_INPUT_ORDERS = {
+        "JimengAPIClient": [
+            "new_api_key", "new_key_name", "key_name", "auth_mode"
+        ],
         "JimengQuotaSettings": [
             "client", "image_model", "image_limit", "video_model", "video_limit"
         ],
@@ -30,15 +34,16 @@ class WorkflowTemplateTests(unittest.TestCase):
             "client", "model_version", "prompt", "enable_random_seed", "seed",
             "resolution", "aspect_ratio", "duration", "camerafixed",
             "enable_offline_inference", "generation_count", "filename_prefix",
-            "save_last_frame_batch", "non_blocking", "image", "last_frame_image",
+            "save_last_frame_batch", "non_blocking", "use_result_cache",
+            "image", "last_frame_image",
         ],
         "JimengSeedance1_5": [
             "client", "model_version", "prompt", "enable_random_seed", "seed",
             "resolution", "aspect_ratio", "auto_duration", "duration",
             "generate_audio", "draft_mode", "reuse_last_draft_task", "draft_task_id",
             "camerafixed", "enable_offline_inference", "generation_count",
-            "filename_prefix", "save_last_frame_batch", "non_blocking", "image",
-            "last_frame_image",
+            "filename_prefix", "save_last_frame_batch", "non_blocking",
+            "use_result_cache", "image", "last_frame_image",
         ],
         "JimengSeedance2": [
             "client", "model_version", "model_version.prompt",
@@ -48,19 +53,20 @@ class WorkflowTemplateTests(unittest.TestCase):
             "model_version.generate_audio", "model_version.enable_web_search",
             "model_version.generation_count", "model_version.filename_prefix",
             "model_version.save_last_frame_batch", "model_version.non_blocking",
+            "model_version.use_result_cache",
             "first_frame_image", "last_frame_image", "ref_images.ref_image_1",
             "ref_videos.ref_video_1", "ref_audios.ref_audio_1",
         ],
         "JimengSeedream4": [
             "client", "model_version", "prompt", "size", "width", "height", "seed",
-            "enable_group_generation", "max_images", "generation_count", "thinking",
-            "watermark", "images.image_1",
+            "use_result_cache", "enable_group_generation", "max_images",
+            "generation_count", "thinking", "watermark", "images.image_1",
         ],
         "JimengSeedream5": [
             "client", "model_version", "model_version.prompt", "model_version.size",
             "model_version.width", "model_version.height", "model_version.seed",
-            "model_version.generation_count", "model_version.thinking",
-            "model_version.watermark", "images.image_1",
+            "model_version.use_result_cache", "model_version.generation_count",
+            "model_version.thinking", "model_version.watermark", "images.image_1",
         ],
         "JimengVisualUnderstanding": [
             "client", "model", "system_prompt", "user_prompt", "detail", "fps",
@@ -114,7 +120,7 @@ class WorkflowTemplateTests(unittest.TestCase):
                 )
                 for node in workflow["nodes"]:
                     if node["type"].startswith("Jimeng"):
-                        self.assertEqual(node["properties"]["ver"], "2.5.0")
+                        self.assertEqual(node["properties"]["ver"], "2.6.0")
 
     def test_dynamic_combo_templates_use_v3_namespaced_inputs(self):
         for name in ("Seedance 2.json", "Seedream 5.json", "2.5 Model Updates.json"):
@@ -160,6 +166,19 @@ class WorkflowTemplateTests(unittest.TestCase):
         self.assertEqual(seedance25_node["widgets_values"][0], "doubao-seedance-2-5")
         self.assertEqual(seedance25_node["widgets_values"][5], "720p")
         self.assertEqual(seedance25_node["widgets_values"][8], 30)
+
+    def test_agentplan_template_uses_plan_mode_without_secrets(self):
+        workflow = load_workflow("AgentPlan.json")
+        client_node = next(
+            node for node in workflow["nodes"] if node["type"] == "JimengAPIClient"
+        )
+        self.assertEqual(client_node["widgets_values"][0], "")
+        self.assertEqual(client_node["widgets_values"][3], "agentplan")
+
+        seedream5 = next(
+            node for node in workflow["nodes"] if node["type"] == "JimengSeedream5"
+        )
+        self.assertEqual(seedream5["widgets_values"][0], "doubao-seedream-5.0-pro")
 
     def test_templates_do_not_embed_api_keys(self):
         for name in sorted(EXPECTED_WORKFLOWS):

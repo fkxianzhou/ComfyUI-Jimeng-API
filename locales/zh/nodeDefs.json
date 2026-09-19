@@ -14,6 +14,14 @@
       "new_key_name": {
         "name": "保存名称 (可选)",
         "tooltip": "若填写此项，API Key 将被保存到 api_keys.json 中。注意：保存后需刷新浏览器页面，新密钥才会显示在下拉列表中。"
+      },
+      "auth_mode": {
+        "name": "鉴权模式",
+        "tooltip": "选择调用方式：ark = 普通火山方舟 API（按量后付费，从此处获取 Key：https://console.volcengine.com/ark/region:ark+cn-beijing/apiKey）；agentplan = 方舟 AgentPlan 套餐（需在 Agent Plan 控制台配置 Harness 后复制专属 API Key，使用专属 Base URL 抵扣套餐额度，请勿与普通方舟 API Key 混用）。注意：Small/Medium 套餐不支持视频生成模型；套餐支持的模型以控制台为准。",
+        "options": {
+          "ark": "火山方舟 API（按量后付费）",
+          "agentplan": "AgentPlan 套餐（专属 API Key）"
+        }
       }
     },
     "outputs": {
@@ -50,6 +58,10 @@
       "seed": {
         "name": "种子",
         "tooltip": "用于控制生成内容的随机性，相同的请求下，模型收到相同的seed值，会生成类似的结果，但不保证完全一致。"
+      },
+      "use_result_cache": {
+        "name": "结果缓存",
+        "tooltip": "开启后，当生成参数与参考素材内容与历史成功任务完全一致时，直接复用已下载的本地结果，不提交新任务、不产生额外费用；关闭则每次都正常生成。"
       },
       "guidance_scale": {
         "name": "引导系数",
@@ -118,6 +130,10 @@
         "name": "种子",
         "tooltip": "Seedream4 模型不支持该参数，此功能仅用于刷新ComfyUI缓存"
       },
+      "use_result_cache": {
+        "name": "结果缓存",
+        "tooltip": "开启后，当生成参数与参考素材内容与历史成功任务完全一致时，直接复用已下载的本地结果，不提交新任务、不产生额外费用；关闭则每次都正常生成。"
+      },
       "generation_count": {
         "name": "生成数量",
         "tooltip": "一次性并发生成的批次数量。"
@@ -172,6 +188,10 @@
       },
       "model_version_seed": {
         "name": "种子"
+      },
+      "model_version_use_result_cache": {
+        "name": "结果缓存",
+        "tooltip": "开启后，当生成参数与参考素材内容与历史成功任务完全一致时，直接复用已下载的本地结果，不提交新任务、不产生额外费用；关闭则每次都正常生成。"
       },
       "model_version_enable_group_generation": {
         "name": "启用组图生成"
@@ -311,6 +331,10 @@
         "name": "非阻塞模式",
         "tooltip": "启用后，任务将提交到后台执行，工作流将暂停。再次运行时会检查任务状态。"
       },
+      "use_result_cache": {
+        "name": "结果缓存",
+        "tooltip": "开启后，当生成参数与参考素材内容与历史成功任务完全一致时，直接复用已下载的本地结果，不提交新任务、不产生额外费用；关闭则每次都正常生成。"
+      },
       "camerafixed": {
         "name": "固定镜头",
         "tooltip": "是否固定镜头。"
@@ -415,6 +439,10 @@
         "name": "非阻塞模式",
         "tooltip": "启用后，任务将提交到后台执行，工作流将暂停。再次运行时会检查任务状态。"
       },
+      "use_result_cache": {
+        "name": "结果缓存",
+        "tooltip": "开启后，当生成参数与参考素材内容与历史成功任务完全一致时，直接复用已下载的本地结果，不提交新任务、不产生额外费用；关闭则每次都正常生成。"
+      },
       "camerafixed": {
         "name": "固定镜头",
         "tooltip": "是否固定镜头。"
@@ -495,6 +523,10 @@
       },
       "model_version_non_blocking": {
         "name": "非阻塞模式"
+      },
+      "model_version_use_result_cache": {
+        "name": "结果缓存",
+        "tooltip": "开启后，当生成参数与参考素材内容与历史成功任务完全一致时，直接复用已下载的本地结果，不提交新任务、不产生额外费用；关闭则每次都正常生成。"
       },
       "prompt": {
         "name": "提示词",
@@ -683,6 +715,10 @@
       "non_blocking": {
         "name": "非阻塞模式",
         "tooltip": "启用后，任务将提交到后台执行，工作流将暂停。再次运行时会检查任务状态。"
+      },
+      "use_result_cache": {
+        "name": "结果缓存",
+        "tooltip": "开启后，当生成参数与参考素材内容与历史成功任务完全一致时，直接复用已下载的本地结果，不提交新任务、不产生额外费用；关闭则每次都正常生成。"
       },
       "ref_image_1": {
         "name": "参考图 1",

@@ -15,11 +15,12 @@
       "inputs": [
         {"name": "new_api_key", "type": "STRING", "widget": {"name": "new_api_key"}, "link": null},
         {"name": "new_key_name", "type": "STRING", "widget": {"name": "new_key_name"}, "link": null},
-        {"name": "key_name", "type": "COMBO", "widget": {"name": "key_name"}, "link": null}
+        {"name": "key_name", "type": "COMBO", "widget": {"name": "key_name"}, "link": null},
+        {"name": "auth_mode", "type": "COMBO", "widget": {"name": "auth_mode"}, "link": null}
       ],
       "outputs": [{"name": "client", "type": "JIMENG_CLIENT", "links": [1, 2, 3]}],
-      "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.5.0", "Node name for S&R": "JimengAPIClient"},
-      "widgets_values": ["", "", "Custom"]
+      "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.6.0", "Node name for S&R": "JimengAPIClient"},
+      "widgets_values": ["", "", "Custom", "ark"]
     },
     {
       "id": 2,
@@ -37,6 +38,7 @@
         {"name": "model_version.width", "type": "INT", "widget": {"name": "model_version.width"}, "link": null},
         {"name": "model_version.height", "type": "INT", "widget": {"name": "model_version.height"}, "link": null},
         {"name": "model_version.seed", "type": "INT", "widget": {"name": "model_version.seed"}, "link": null},
+        {"name": "model_version.use_result_cache", "type": "BOOLEAN", "widget": {"name": "model_version.use_result_cache"}, "link": null},
         {"name": "model_version.generation_count", "type": "INT", "widget": {"name": "model_version.generation_count"}, "link": null},
         {"name": "model_version.thinking", "type": "BOOLEAN", "widget": {"name": "model_version.thinking"}, "link": null},
         {"name": "model_version.watermark", "type": "BOOLEAN", "widget": {"name": "model_version.watermark"}, "link": null},
@@ -46,8 +48,8 @@
         {"name": "images", "type": "IMAGE", "links": null},
         {"name": "response", "type": "STRING", "links": null}
       ],
-      "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.5.0", "Node name for S&R": "JimengSeedream5"},
-      "widgets_values": ["doubao-seedream-5.0-pro", "", "2K (adaptive)", 2048, 2048, 0, "randomize", 1, true, false]
+      "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.6.0", "Node name for S&R": "JimengSeedream5"},
+      "widgets_values": ["doubao-seedream-5.0-pro", "", "2K (adaptive)", 2048, 2048, 0, "randomize", true, 1, true, false]
     },
     {
       "id": 3,
@@ -73,6 +75,7 @@
         {"name": "model_version.filename_prefix", "type": "STRING", "widget": {"name": "model_version.filename_prefix"}, "link": null},
         {"name": "model_version.save_last_frame_batch", "type": "BOOLEAN", "widget": {"name": "model_version.save_last_frame_batch"}, "link": null},
         {"name": "model_version.non_blocking", "type": "BOOLEAN", "widget": {"name": "model_version.non_blocking"}, "link": null},
+        {"name": "model_version.use_result_cache", "type": "BOOLEAN", "widget": {"name": "model_version.use_result_cache"}, "link": null},
         {"name": "first_frame_image", "type": "IMAGE", "shape": 7, "link": null},
         {"name": "last_frame_image", "type": "IMAGE", "shape": 7, "link": null},
         {"name": "ref_images.ref_image_1", "type": "IMAGE", "shape": 7, "link": null},
@@ -84,8 +87,8 @@
         {"name": "last_frame", "type": "IMAGE", "links": null},
         {"name": "response", "type": "STRING", "links": null}
       ],
-      "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.5.0", "Node name for S&R": "JimengSeedance2"},
-      "widgets_values": ["doubao-seedance-2-5", "", true, 0, "randomize", "720p", "adaptive", false, 30, true, false, 1, "Jimeng/Video/Batch/Seedance", false, false]
+      "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.6.0", "Node name for S&R": "JimengSeedance2"},
+      "widgets_values": ["doubao-seedance-2-5", "", true, 0, "randomize", "720p", "adaptive", false, 30, true, false, 1, "Jimeng/Video/Batch/Seedance", false, false, true]
     },
     {
       "id": 4,
@@ -116,7 +119,7 @@
         {"name": "content", "type": "STRING", "links": null},
         {"name": "raw_json", "type": "STRING", "links": null}
       ],
-      "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.5.0", "Node name for S&R": "JimengVisualUnderstanding"},
+      "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.6.0", "Node name for S&R": "JimengVisualUnderstanding"},
       "widgets_values": ["doubao-seed-2-1-pro", "你叫豆包，是由字节跳动开发的AI。", "请描述这张图片或视频的内容。", "high", 1.0, "auto", "medium", 1, false, 604800, 0, "randomize"]
     }
   ],
