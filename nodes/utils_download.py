@@ -1,6 +1,5 @@
 import os
 import io
-import time
 import base64
 import asyncio
 import aiohttp
@@ -10,6 +9,7 @@ import PIL.Image
 import folder_paths
 import random
 import shutil
+from urllib.parse import urlparse
 from .nodes_shared import log_msg
 
 DEFAULT_DOWNLOAD_TIMEOUT = 60
@@ -91,6 +91,25 @@ async def download_url_to_image_tensor_async(
         return await image_bytes_to_tensor_async(image_data)
     except Exception as e:
         log_msg("err_download_url", url=url, e=e)
+        return None
+
+
+def _image_bytes_to_rgba_tensor(image_data: bytes) -> torch.Tensor:
+    with PIL.Image.open(io.BytesIO(image_data)) as image:
+        rgba = numpy.asarray(image.convert("RGBA"), dtype=numpy.float32) / 255.0
+    return torch.from_numpy(rgba)[None, ...]
+
+
+async def download_url_to_rgba_tensor_async(
+    session: aiohttp.ClientSession, url: str
+) -> torch.Tensor | None:
+    if not url:
+        return None
+    try:
+        data = await _fetch_data_from_url_async(session, url)
+        return await asyncio.to_thread(_image_bytes_to_rgba_tensor, data)
+    except Exception as exc:
+        log_msg("err_download_url", url=url, e=exc)
         return None
 
 
@@ -182,13 +201,17 @@ async def download_video_to_temp(
     prefix: str,
     seed: int | None,
     save_path_name: str,
+    output_format: str | None = None,
 ) -> str | None:
     """
     下载视频到临时目录，返回文件路径。
     """
     if not url:
         return None
-    file_ext = url.split(".")[-1].split("?")[0] or "mp4"
+    suffix = os.path.splitext(urlparse(url).path)[1].lstrip(".").lower()
+    file_ext = suffix if suffix in {"mp4", "mov"} else (
+        output_format if output_format in {"mp4", "mov"} else "mp4"
+    )
 
     if seed is not None:
         prefix = f"{prefix}_seed_{seed}"

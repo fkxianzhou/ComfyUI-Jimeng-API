@@ -8,8 +8,8 @@ WORKFLOW_DIR = os.path.join(PLUGIN_ROOT, "example_workflows")
 EXPECTED_WORKFLOWS = {
     "2.5 Model Updates.json",
     "QuotaSettings.json",
-    "Seedance 1.json",
     "Seedance 2.json",
+    "SoulLens Models.json",
     "Seedream 4.json",
     "Seedream 5.json",
     "VisualUnderstanding.json",
@@ -25,20 +25,6 @@ class WorkflowTemplateTests(unittest.TestCase):
     CURRENT_INPUT_ORDERS = {
         "JimengQuotaSettings": [
             "client", "image_model", "image_limit", "video_model", "video_limit"
-        ],
-        "JimengSeedance1": [
-            "client", "model_version", "prompt", "enable_random_seed", "seed",
-            "resolution", "aspect_ratio", "duration", "camerafixed",
-            "enable_offline_inference", "generation_count", "filename_prefix",
-            "save_last_frame_batch", "non_blocking", "image", "last_frame_image",
-        ],
-        "JimengSeedance1_5": [
-            "client", "model_version", "prompt", "enable_random_seed", "seed",
-            "resolution", "aspect_ratio", "auto_duration", "duration",
-            "generate_audio", "draft_mode", "reuse_last_draft_task", "draft_task_id",
-            "camerafixed", "enable_offline_inference", "generation_count",
-            "filename_prefix", "save_last_frame_batch", "non_blocking", "image",
-            "last_frame_image",
         ],
         "JimengSeedance2": [
             "client", "model_version", "model_version.prompt",
@@ -117,7 +103,7 @@ class WorkflowTemplateTests(unittest.TestCase):
                         self.assertEqual(node["properties"]["ver"], "2.5.0")
 
     def test_dynamic_combo_templates_use_v3_namespaced_inputs(self):
-        for name in ("Seedance 2.json", "Seedream 5.json", "2.5 Model Updates.json"):
+        for name in ("Seedance 2.json", "Seedream 5.json", "2.5 Model Updates.json", "SoulLens Models.json"):
             workflow = load_workflow(name)
             for node in workflow["nodes"]:
                 if node["type"] not in {"JimengSeedance2", "JimengSeedream5"}:
@@ -138,6 +124,12 @@ class WorkflowTemplateTests(unittest.TestCase):
                 expected = self.CURRENT_INPUT_ORDERS.get(node["type"])
                 if expected is None:
                     continue
+                if node["type"] == "JimengSeedance2" and node["widgets_values"][0].startswith("doubao-seedance-2-5"):
+                    expected = list(expected)
+                    expected.insert(expected.index("first_frame_image"), "model_version.output_format")
+                if node["type"] == "JimengSeedream5" and node["widgets_values"][0] == "doubao-seedream-5.5":
+                    expected = [item for item in expected if item != "model_version.seed"]
+                    expected[expected.index("model_version.thinking")] = "model_version.background"
                 found_types.add(node["type"])
                 self.assertEqual(
                     [item["name"] for item in node["inputs"]],
@@ -160,6 +152,15 @@ class WorkflowTemplateTests(unittest.TestCase):
         self.assertEqual(seedance25_node["widgets_values"][0], "doubao-seedance-2-5")
         self.assertEqual(seedance25_node["widgets_values"][5], "720p")
         self.assertEqual(seedance25_node["widgets_values"][8], 30)
+
+    def test_soullens_template_selects_new_models(self):
+        nodes = {node["type"]: node for node in load_workflow("SoulLens Models.json")["nodes"]}
+        image = nodes["JimengSeedream5"]
+        video = nodes["JimengSeedance2"]
+        self.assertEqual(image["widgets_values"][0], "doubao-seedream-5.5")
+        self.assertIn("transparent", image["widgets_values"])
+        self.assertEqual(image["outputs"][2]["type"], "MASK")
+        self.assertEqual(video["widgets_values"][0], "doubao-seedance-2-5-flash")
 
     def test_templates_do_not_embed_api_keys(self):
         for name in sorted(EXPECTED_WORKFLOWS):

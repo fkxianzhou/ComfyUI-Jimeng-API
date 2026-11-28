@@ -6,7 +6,7 @@
 
 本项目为 [ComfyUI](https://github.com/comfyanonymous/ComfyUI) 提供了火山方舟的视觉模型（即梦/豆包） API 节点。用户可以通过这些节点在 ComfyUI 中使用多种图像生成和视频生成功能。
 
-- 项目已支持 `Seedance 2.0`、`Seedance 2.0 Fast`、`Seedance 2.0 Mini` 与 `Seedance 2.5`；2.0 标准版最高支持 4K，2.5 最长支持 30 秒。
+- 支持 `Seedream 5.5`（含透明背景）和 `Seedance 2.5 Flash`，继续提供 Seedream 4.0 / 5.0 Pro、Seedance 2.0 / Fast / Mini 及 2.5 标准版。
 - 如在使用过程中遇到问题，请通过 [ISSUES](https://github.com/fkxianzhou/ComfyUI-Jimeng-API/issues) 反馈。
 - Classic Canvas 与 Nodes 2.0（Vue）均受支持，最低支持 ComfyUI `0.25.1`。
 
@@ -51,14 +51,10 @@ git clone https://github.com/fkxianzhou/ComfyUI-Jimeng-API
   - `火山方舟 API 客户端`: **(必须)** 用于加载并创建一个可供其他节点使用的客户端实例。
   - `Jimeng 配额设置`: 用于设置图像和视频生成的配额限制，防止意外消耗过多资源。
 - **图像生成**:
-  - `图像生成（Seedream 3）`: 基础图像生成节点。
-  - `图像生成（Seedream 4）`: 高级图像生成节点，支持多图输入、**组图生成**以及 4.5 模型。
-  - `图像生成（Seedream 5）`: 支持 Seedream 5 Pro/Lite；Pro 提供提示词优化，Lite 支持组图与**联网搜索**。
+  - `图像生成（Seedream 4）`: 支持 Seedream 4.0、多图输入和**组图生成**。
+  - `图像生成（Seedream 5）`: 支持 Seedream 5.0 Pro 和 5.5；5.5 可输出透明背景遮罩。
 - **视频生成**:
-  - `视频生成（Seedance 1.0）`: 核心视频生成节点，支持文生视频、图生视频（首/尾帧）。
-  - `视频生成（Seedance 1.5 Pro）`: 支持**音频生成**和**智能时长**的高级视频生成节点。
   - `视频生成（Seedance 2 / 2.5）`: 支持**图片/视频/音频多模态参考**、**视频编辑/延长**与**联网搜索增强**。
-  - `视频生成（参考图生视频）`: 根据 1-4 张**参考图像**生成视频。
   - `视频生成任务列表查询`: 用于查询和管理在 API 上运行的任务历史。
 - **视觉理解**:
   - `视觉理解（Visual Understanding）`: 默认使用 Seed 2.1 Pro，并保留 Seed 2.0 Pro/Lite/Mini 兼容旧工作流。
@@ -85,11 +81,11 @@ git clone https://github.com/fkxianzhou/ComfyUI-Jimeng-API
 
 ### `图像生成（Seedream 4）`
 
-支持 `doubao-seedream-4.5` 与 `doubao-seedream-4.0`。
+支持 `doubao-seedream-4.0`，使用方舟当前的 4.0 模型 ID。
 
 - **输入图像**: 支持单张或多张（Batch）图像作为参考。
 - **启用组图生成**: 开启后可一次性生成多张内容关联的图片。
-- **提示词优化**: Seedream 4.0 可通过开关启用；Seedream 4.5 不发送此参数。
+- **提示词优化**: Seedream 4.0 可通过开关启用。
 
 **示例工作流**（点击预览图打开 JSON）：
 
@@ -99,11 +95,11 @@ git clone https://github.com/fkxianzhou/ComfyUI-Jimeng-API
 
 ### `图像生成（Seedream 5）`
 
-支持 `doubao-seedream-5.0-pro` 与 `doubao-seedream-5.0-lite`。
+支持 `doubao-seedream-5.0-pro` 与 `doubao-seedream-5.5`。
 
 - **Pro**: 最多 10 张参考图；保留种子与水印；默认开启提示词优化，使用参考图时必须开启；输出通过 URL 下载。
-- **Lite**: 保留流式 Base64、组图生成、联网搜索与种子功能。
-- **自定义尺寸**: Pro 要求宽高为 16 的倍数、比例在 1:16–16:1、总像素为 921600–4194304。
+- **5.5**: 自适应 1K / 1.5K / 2K、固定预设尺寸或自定义尺寸，支持最多 10 张参考图，每次可生成 1–4 张。背景可选自动、不透明、透明；透明模式请求 PNG，`images` 输出 RGB，`mask` 按 ComfyUI 约定输出反相 Alpha。连接 ComfyUI 的 Join Image with Alpha 后可保存透明 PNG。
+- **Pro 自定义尺寸**: 要求宽高为 16 的倍数、比例在 1:16–16:1、总像素为 921600–4194304。
 
 **示例工作流**（点击预览图打开 JSON）：
 
@@ -111,19 +107,12 @@ git clone https://github.com/fkxianzhou/ComfyUI-Jimeng-API
 
 ***
 
-### `视频生成（Seedance 1.0/1.5 Pro）`
-
-支持文生视频与首/尾帧图生视频；在 1.0 能力基础上，1.5 Pro 支持**音效生成**与**智能时长**控制。
-
-**示例工作流**（点击预览图打开 JSON）：
-
-[![Seedance 1 Workflow](./example_workflows/Seedance%201.jpg)](./example_workflows/Seedance%201.json)
-
 ### `视频生成（Seedance 2 / 2.5）`
 
 可覆盖文生视频、多模态参考生视频、视频编辑、视频延长与联网搜索增强。
 
-- **Seedance 2.5**: 480p / 720p、4–30 秒；最多 30 张参考图、10 段参考视频和 10 段参考音频，并允许纯音频参考。
+- **Seedance 2.5**: 480p / 720p / 1080p / 4K、4–30 秒；最多 30 张参考图、10 段参考视频和 10 段参考音频。
+- **Seedance 2.5 Flash**: 480p / 720p、4–30 秒；最多 10 张参考图、5 段参考视频和 5 段参考音频。两款 2.5 模型都允许纯音频参考并可选 MP4 / MOV。
 - **Seedance 2.0 标准版**: 480p / 720p / 1080p / 4K、4–15 秒；最多 9 张参考图、3 段参考视频和 3 段参考音频。
 - **Seedance 2.0 Fast、Mini**: 480p / 720p、4–15 秒；参考数量限制与 2.0 标准版相同。
 - **参考视频**: 最大 200 MB、409600–8295044 像素、24–60 FPS；可识别编码元数据时要求 H.264/H.265 视频与 AAC/MP3 音频。
@@ -156,7 +145,10 @@ git clone https://github.com/fkxianzhou/ComfyUI-Jimeng-API
 
 ## 📓 示例工作流
 
-您可以在 `example_workflows` 目录中找到所有节点的示例工作流。
+您可以在 `example_workflows` 目录中找到示例工作流。
+[新增模型示例](./example_workflows/SoulLens%20Models.json)预选 Seedream 5.5 透明背景和 Seedance 2.5 Flash。
+
+**下线模型**：已移除 Seedream 3、4.5、5.0 Lite 及 Seedance 1.0 / 1.5 的生成入口，不做自动迁移。图像可改用 Seedream 5.0 Pro / 5.5，视频可改用 Seedance 2 系列。详见[方舟模型下线公告](https://docs.volcengine.com/docs/ark/model-deprecation-notice?lang=zh)。
 
 ## 🧩 ComfyUI 兼容性
 

@@ -44,7 +44,8 @@
       ],
       "outputs": [
         {"name": "images", "type": "IMAGE", "links": null},
-        {"name": "response", "type": "STRING", "links": null}
+        {"name": "response", "type": "STRING", "links": null},
+        {"name": "mask", "type": "MASK", "links": null}
       ],
       "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.5.0", "Node name for S&R": "JimengSeedream5"},
       "widgets_values": ["doubao-seedream-5.0-pro", "", "2K (adaptive)", 2048, 2048, 0, "randomize", 1, true, false]
@@ -73,6 +74,7 @@
         {"name": "model_version.filename_prefix", "type": "STRING", "widget": {"name": "model_version.filename_prefix"}, "link": null},
         {"name": "model_version.save_last_frame_batch", "type": "BOOLEAN", "widget": {"name": "model_version.save_last_frame_batch"}, "link": null},
         {"name": "model_version.non_blocking", "type": "BOOLEAN", "widget": {"name": "model_version.non_blocking"}, "link": null},
+        {"name": "model_version.output_format", "type": "COMBO", "widget": {"name": "model_version.output_format"}, "link": null},
         {"name": "first_frame_image", "type": "IMAGE", "shape": 7, "link": null},
         {"name": "last_frame_image", "type": "IMAGE", "shape": 7, "link": null},
         {"name": "ref_images.ref_image_1", "type": "IMAGE", "shape": 7, "link": null},
@@ -85,7 +87,7 @@
         {"name": "response", "type": "STRING", "links": null}
       ],
       "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.5.0", "Node name for S&R": "JimengSeedance2"},
-      "widgets_values": ["doubao-seedance-2-5", "", true, 0, "randomize", "720p", "adaptive", false, 30, true, false, 1, "Jimeng/Video/Batch/Seedance", false, false]
+      "widgets_values": ["doubao-seedance-2-5", "", true, 0, "randomize", "720p", "adaptive", false, 30, true, false, 1, "Jimeng/Video/Batch/Seedance", false, false, "mp4"]
     },
     {
       "id": 4,

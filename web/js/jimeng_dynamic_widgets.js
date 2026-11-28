@@ -276,7 +276,7 @@ const DYNAMIC_WIDGET_ZH_TOOLTIPS = {
         thinking: "开启后会在生成前优化提示词；Seedream 5 Pro 使用参考图时必须开启。",
     },
     JimengSeedance2: {
-        resolution: "Seedance 2.5 支持 480p、720p；Seedance 2.0 标准版最高支持 4K。",
+        resolution: "Seedance 2.5 和 2.0 标准版最高支持 4K；2.5 Flash、2.0 Fast 和 Mini 支持 480p、720p。",
         duration: "Seedance 2.5 支持 4–30 秒；Seedance 2.0 系列支持 4–15 秒。",
     },
 };
@@ -443,7 +443,7 @@ function widgetLogic(node, widget) {
     let shouldResize = false;
 
     // 处理图像生成节点逻辑
-    if (node.comfyClass === "JimengSeedream3" || node.comfyClass === "JimengSeedream4" || node.comfyClass === "JimengSeedream5") {
+    if (node.comfyClass === "JimengSeedream4" || node.comfyClass === "JimengSeedream5") {
         if (widgetName === 'size') {
             const isCustom = widget.value === "Custom";
             const widthWidget = findWidgetByName(node, 'width');
@@ -473,53 +473,11 @@ function widgetLogic(node, widget) {
     }
 
     // 处理视频生成节点逻辑
-    if (node.comfyClass === "JimengSeedance1" ||
-        node.comfyClass === "JimengReferenceImage2Video" ||
-        node.comfyClass === "JimengSeedance1_5" ||
-        node.comfyClass === "JimengSeedance2") {
-
-        // 1.5/2.0 版本特定逻辑：智能时长控制
-        if (node.comfyClass === "JimengSeedance1_5" || node.comfyClass === "JimengSeedance2") {
-            if (widgetName === 'auto_duration') {
-                const isAuto = widget.value === true;
-                const durationWidget = findWidgetByName(node, 'duration');
-                if (toggleWidget(node, durationWidget, !isAuto)) shouldResize = true;
-            }
-        }
-
-        // 1.5版本特定逻辑：样片模式联动
-        if (node.comfyClass === "JimengSeedance1_5") {
-            if (widgetName === 'draft_mode') {
-                const isDraftMode = widget.value === true;
-                const draftTaskWidget = findWidgetByName(node, 'draft_task_id');
-                const reuseWidget = findWidgetByName(node, 'reuse_last_draft_task');
-
-
-                if (toggleWidget(node, reuseWidget, isDraftMode)) shouldResize = true;
-
-                if (isDraftMode) {
-                    if (reuseWidget) {
-                        widgetLogic(node, reuseWidget);
-                    } else {
-                        if (toggleWidget(node, draftTaskWidget, true)) shouldResize = true;
-                    }
-                } else {
-                    if (toggleWidget(node, draftTaskWidget, false)) shouldResize = true;
-                }
-            }
-
-            if (widgetName === 'reuse_last_draft_task') {
-                const isReuse = widget.value === true;
-                const draftTaskWidget = findWidgetByName(node, 'draft_task_id');
-                const draftModeWidget = findWidgetByName(node, 'draft_mode');
-                const isDraftMode = draftModeWidget ? draftModeWidget.value === true : false;
-
-                if (isDraftMode) {
-                    if (toggleWidget(node, draftTaskWidget, !isReuse)) shouldResize = true;
-                } else {
-                    if (toggleWidget(node, draftTaskWidget, false)) shouldResize = true;
-                }
-            }
+    if (node.comfyClass === "JimengSeedance2") {
+        if (widgetName === 'auto_duration') {
+            const isAuto = widget.value === true;
+            const durationWidget = findWidgetByName(node, 'duration');
+            if (toggleWidget(node, durationWidget, !isAuto)) shouldResize = true;
         }
 
         // 通用逻辑：批量生成选项联动

@@ -23,58 +23,6 @@
       }
     }
   },
-  "JimengSeedream3": {
-    "display_name": "图像生成（Seedream 3）",
-    "description": "使用 Seedream 3 模型生成图像。",
-    "inputs": {
-      "client": {
-        "name": "客户端",
-        "tooltip": "火山方舟 API 客户端。"
-      },
-      "prompt": {
-        "name": "提示词",
-        "tooltip": "用于图像生成的文本提示词。"
-      },
-      "size": {
-        "name": "尺寸",
-        "tooltip": "预设的图像尺寸。如果选择 'Custom'，将使用 '宽度' 和 '高度'。"
-      },
-      "width": {
-        "name": "宽度",
-        "tooltip": "自定义宽度（仅当尺寸为 'Custom' 时生效）。"
-      },
-      "height": {
-        "name": "高度",
-        "tooltip": "自定义高度（仅当尺寸为 'Custom' 时生效）。"
-      },
-      "seed": {
-        "name": "种子",
-        "tooltip": "用于控制生成内容的随机性，相同的请求下，模型收到相同的seed值，会生成类似的结果，但不保证完全一致。"
-      },
-      "guidance_scale": {
-        "name": "引导系数",
-        "tooltip": "提示词的引导强度。"
-      },
-      "generation_count": {
-        "name": "生成数量",
-        "tooltip": "一次性并发生成的批次数量。"
-      },
-      "watermark": {
-        "name": "水印",
-        "tooltip": "是否在生成的图像上添加水印。"
-      }
-    },
-    "outputs": {
-      "0": {
-        "name": "图像",
-        "tooltip": "生成的图像。"
-      },
-      "1": {
-        "name": "响应",
-        "tooltip": "API 的 JSON 格式响应。"
-      }
-    }
-  },
   "JimengSeedream4": {
     "display_name": "图像生成（Seedream 4）",
     "description": "使用 Seedream 4 模型生成图像，支持单图或组图（自动）模式。",
@@ -148,7 +96,7 @@
   },
   "JimengSeedream5": {
     "display_name": "图像生成（Seedream 5）",
-    "description": "使用 Seedream 5 Pro 或 Lite 生成图像；Pro 支持提示词优化，Lite 支持组图与联网搜索。",
+    "description": "使用 Seedream 5.0 Pro 或 5.5 生成图像；5.5 支持透明背景遮罩。",
     "inputs": {
       "client": {
         "name": "客户端",
@@ -242,6 +190,10 @@
       "images": {
         "name": "图像 1",
         "tooltip": "用于图生图的参考图像。Seedream 5 Pro 最多接收 10 张。"
+      },
+      "model_version_background": {
+        "name": "背景",
+        "tooltip": "Seedream 5.5：自动、不透明或透明。"
       }
     },
     "outputs": {
@@ -252,200 +204,15 @@
       "1": {
         "name": "响应",
         "tooltip": "API 的 JSON 格式响应。"
-      }
-    }
-  },
-  "JimengSeedance1": {
-    "display_name": "视频生成（Seedance 1.0）",
-    "description": "使用 Seedance 1.0 模型生成视频。",
-    "inputs": {
-      "client": {
-        "name": "客户端",
-        "tooltip": "火山方舟 API 客户端。"
-      },
-      "model_version": {
-        "name": "模型版本",
-        "tooltip": "选择要使用的视频生成模型。"
-      },
-      "prompt": {
-        "name": "提示词",
-        "tooltip": "用于视频生成的文本提示词。"
-      },
-      "enable_random_seed": {
-        "name": "使用随机种子",
-        "tooltip": "启用后将直接使用 API 服务端生成的随机种子，此时本地设置的种子数值将被忽略。"
-      },
-      "seed": {
-        "name": "种子",
-        "tooltip": "用于控制生成内容的随机性，相同的请求下，模型收到相同的seed值，会生成类似的结果，但不保证完全一致。"
-      },
-      "resolution": {
-        "name": "分辨率",
-        "tooltip": "视频的分辨率。"
-      },
-      "aspect_ratio": {
-        "name": "宽高比",
-        "tooltip": "视频的宽高比。"
-      },
-      "duration": {
-        "name": "时长 (秒)",
-        "tooltip": "视频的期望时长。"
-      },
-      "enable_offline_inference": {
-        "name": "离线推理模式",
-        "tooltip": "启用后将使用 'flex' 服务等级，推理成本更低，但等待时间可能较长。"
-      },
-      "generation_count": {
-        "name": "生成数量",
-        "tooltip": "一次性并发生成的任务数量。如果大于1，将激活批量保存功能。"
-      },
-      "filename_prefix": {
-        "name": "文件名前缀",
-        "tooltip": "生成数量大于1时，要保存文件的前缀。可以包含格式化信息，如 %date:yyyy-MM-dd% 或 %EmptyLatentImage.width%，以包含来自节点的值。"
-      },
-      "save_last_frame_batch": {
-        "name": "保存尾帧",
-        "tooltip": "生成数量大于1时，是否同时保存所有视频的最后一帧。"
-      },
-      "non_blocking": {
-        "name": "非阻塞模式",
-        "tooltip": "启用后，任务将提交到后台执行，工作流将暂停。再次运行时会检查任务状态。"
-      },
-      "camerafixed": {
-        "name": "固定镜头",
-        "tooltip": "是否固定镜头。"
-      },
-      "image": {
-        "name": "首帧图像",
-        "tooltip": "用于图生视频的可选起始图像。"
-      },
-      "last_frame_image": {
-        "name": "尾帧图像",
-        "tooltip": "用于图生视频的可选结束图像。"
-      }
-    },
-    "outputs": {
-      "0": {
-        "name": "视频",
-        "tooltip": "生成的视频文件（批量生成时为按种子排序的第一个）。"
-      },
-      "1": {
-        "name": "最后一帧",
-        "tooltip": "生成的视频的最后一帧图像（批量生成时为按种子排序的第一个）。"
       },
       "2": {
-        "name": "响应",
-        "tooltip": "API 的 JSON 格式响应（批量生成时为列表）。"
-      }
-    }
-  },
-  "JimengSeedance1_5": {
-    "display_name": "视频生成（Seedance 1.5 Pro）",
-    "description": "使用 Seedance 1.5 Pro 模型生成视频，支持音频生成。",
-    "inputs": {
-      "client": {
-        "name": "客户端",
-        "tooltip": "火山方舟 API 客户端。"
-      },
-      "model_version": {
-        "name": "模型版本",
-        "tooltip": "选择要使用的视频生成模型。"
-      },
-      "prompt": {
-        "name": "提示词",
-        "tooltip": "用于视频生成的文本提示词。"
-      },
-      "enable_random_seed": {
-        "name": "使用随机种子",
-        "tooltip": "启用后将直接使用 API 服务端生成的随机种子，此时本地设置的种子数值将被忽略。"
-      },
-      "seed": {
-        "name": "种子",
-        "tooltip": "用于控制生成内容的随机性，相同的请求下，模型收到相同的seed值，会生成类似的结果，但不保证完全一致。"
-      },
-      "resolution": {
-        "name": "分辨率",
-        "tooltip": "视频的分辨率。"
-      },
-      "aspect_ratio": {
-        "name": "宽高比",
-        "tooltip": "视频的宽高比。选择adaptive时，模型会根据用户提示词，智能选择最合适的宽高比。"
-      },
-      "auto_duration": {
-        "name": "智能时长",
-        "tooltip": "启用后，将忽略下方时长设置，由 API 自主选择合适的视频长度。"
-      },
-      "duration": {
-        "name": "时长 (秒)",
-        "tooltip": "视频的期望时长。"
-      },
-      "generate_audio": {
-        "name": "生成音频",
-        "tooltip": "开启后，模型输出的视频将包含同步音频。"
-      },
-      "draft_mode": {
-        "name": "启用 Draft 样片模式",
-        "tooltip": "启用后将生成低成本的 480p 预览视频，用于快速验证生成视频是否符合预期。此模式不支持离线推理功能。"
-      },
-      "reuse_last_draft_task": {
-        "name": "复用上次样片任务 ID",
-        "tooltip": "启用后，将自动填入上一次生成的样片任务 ID (需手动关闭此功能才能发起新的样片任务)。"
-      },
-      "draft_task_id": {
-        "name": "样片任务 ID",
-        "tooltip": "填入样片任务 ID，以生成正式视频。填入此项时，提示词和参考图像将被忽略，但分辨率等参数生效。"
-      },
-      "enable_offline_inference": {
-        "name": "离线推理模式",
-        "tooltip": "启用后将使用 'flex' 服务等级，推理成本更低，但等待时间可能较长。"
-      },
-      "generation_count": {
-        "name": "生成数量",
-        "tooltip": "一次性并发生成的任务数量。如果大于1，将激活批量保存功能。"
-      },
-      "filename_prefix": {
-        "name": "文件名前缀",
-        "tooltip": "生成数量大于1时，要保存文件的前缀。可以包含格式化信息，如 %date:yyyy-MM-dd% 或 %EmptyLatentImage.width%，以包含来自节点的值。"
-      },
-      "save_last_frame_batch": {
-        "name": "保存尾帧",
-        "tooltip": "生成数量大于1时，是否同时保存所有视频的最后一帧。"
-      },
-      "non_blocking": {
-        "name": "非阻塞模式",
-        "tooltip": "启用后，任务将提交到后台执行，工作流将暂停。再次运行时会检查任务状态。"
-      },
-      "camerafixed": {
-        "name": "固定镜头",
-        "tooltip": "是否固定镜头。"
-      },
-      "image": {
-        "name": "首帧图像",
-        "tooltip": "用于图生视频的可选起始图像。"
-      },
-      "last_frame_image": {
-        "name": "尾帧图像",
-        "tooltip": "用于图生视频的可选结束图像。"
-      }
-    },
-    "outputs": {
-      "0": {
-        "name": "视频",
-        "tooltip": "生成的视频文件（批量生成时为按种子排序的第一个）。"
-      },
-      "1": {
-        "name": "最后一帧",
-        "tooltip": "生成的视频的最后一帧图像（批量生成时为按种子排序的第一个）。"
-      },
-      "2": {
-        "name": "响应",
-        "tooltip": "API 的 JSON 格式响应（批量生成时为列表）。"
+        "name": "遮罩"
       }
     }
   },
   "JimengSeedance2": {
     "display_name": "视频生成（Seedance 2 / 2.5）",
-    "description": "使用 Seedance 2.0、Fast、Mini 或 2.5 生成和编辑视频；2.5 支持最长 30 秒及更多参考素材。",
+    "description": "使用 Seedance 2.0、Fast、Mini、2.5 或 2.5 Flash 生成和编辑视频。",
     "inputs": {
       "client": {
         "name": "客户端",
@@ -466,7 +233,7 @@
       },
       "model_version_resolution": {
         "name": "分辨率",
-        "tooltip": "Seedance 2.5 支持 480p、720p；Seedance 2.0 标准版最高支持 4K。"
+        "tooltip": "Seedance 2.5 和 2.0 标准版最高支持 4K；2.5 Flash、2.0 Fast 和 Mini 支持 480p、720p。"
       },
       "model_version_aspect_ratio": {
         "name": "宽高比"
@@ -510,7 +277,7 @@
       },
       "resolution": {
         "name": "分辨率",
-        "tooltip": "Seedance 2.0 标准版支持 480p、720p、1080p、4K；Fast、Mini 和 Seedance 2.5 支持 480p、720p。"
+        "tooltip": "Seedance 2.5 和 2.0 标准版最高支持 4K；2.5 Flash、2.0 Fast 和 Mini 支持 480p、720p。"
       },
       "aspect_ratio": {
         "name": "宽高比",
@@ -558,7 +325,7 @@
       },
       "ref_image_1": {
         "name": "参考图像 1",
-        "tooltip": "用于多模态参考的图像。Seedance 2.5 最多支持 30 张，Seedance 2.0 系列最多支持 9 张。"
+        "tooltip": "用于多模态参考的图像。Seedance 2.5 最多支持 30 张，2.5 Flash 最多 10 张，Seedance 2.0 系列最多支持 9 张。"
       },
       "ref_image_2": {
         "name": "参考图像 2",
@@ -594,7 +361,7 @@
       },
       "ref_video_1": {
         "name": "参考视频 1",
-        "tooltip": "用于多模态参考的视频。Seedance 2.5 最多支持 10 个，Seedance 2.0 系列最多支持 3 个。"
+        "tooltip": "用于多模态参考的视频。Seedance 2.5 最多支持 10 个，2.5 Flash 最多 5 个，Seedance 2.0 系列最多支持 3 个。"
       },
       "ref_video_2": {
         "name": "参考视频 2",
@@ -606,7 +373,7 @@
       },
       "ref_audio_1": {
         "name": "参考音频 1",
-        "tooltip": "用于多模态参考的音频。Seedance 2.5 最多支持 10 个并允许纯音频参考；Seedance 2.0 系列最多支持 3 个且需搭配图片或视频。"
+        "tooltip": "用于多模态参考的音频。Seedance 2.5 最多支持 10 段，2.5 Flash 最多 5 段，均允许纯音频参考；Seedance 2.0 系列最多支持 3 个且需搭配图片或视频。"
       },
       "ref_audio_2": {
         "name": "参考音频 2",
@@ -615,6 +382,10 @@
       "ref_audio_3": {
         "name": "参考音频 3",
         "tooltip": "用于多模态参考的音频。"
+      },
+      "model_version_output_format": {
+        "name": "输出格式",
+        "tooltip": "Seedance 2.5 和 2.5 Flash 可选 MP4 或 MOV。"
       }
     },
     "outputs": {
@@ -629,90 +400,6 @@
       "2": {
         "name": "响应",
         "tooltip": "API 的 JSON 格式响应（批量生成时为列表）。"
-      }
-    }
-  },
-  "JimengReferenceImage2Video": {
-    "display_name": "视频生成（参考图生视频）",
-    "description": "使用 Seedance 1.0 lite 模型生成视频，根据输入的提示词和一张或多张参考图像来生成视频。",
-    "inputs": {
-      "client": {
-        "name": "客户端",
-        "tooltip": "火山方舟 API 客户端。"
-      },
-      "prompt": {
-        "name": "提示词",
-        "tooltip": "用于视频生成的文本提示词。"
-      },
-      "enable_random_seed": {
-        "name": "使用随机种子",
-        "tooltip": "启用后将直接使用 API 服务端生成的随机种子，此时本地设置的种子数值将被忽略。"
-      },
-      "seed": {
-        "name": "种子",
-        "tooltip": "用于控制生成内容的随机性，相同的请求下，模型收到相同的seed值，会生成类似的结果，但不保证完全一致。"
-      },
-      "resolution": {
-        "name": "分辨率",
-        "tooltip": "视频的分辨率。"
-      },
-      "aspect_ratio": {
-        "name": "宽高比",
-        "tooltip": "视频的宽高比。"
-      },
-      "duration": {
-        "name": "时长 (秒)",
-        "tooltip": "视频的期望时长。"
-      },
-      "enable_offline_inference": {
-        "name": "离线推理模式",
-        "tooltip": "启用后将使用 'flex' 服务等级，推理成本更低，但等待时间可能较长。"
-      },
-      "generation_count": {
-        "name": "生成数量",
-        "tooltip": "一次性并发生成的任务数量。如果大于1，将激活批量保存功能。"
-      },
-      "filename_prefix": {
-        "name": "文件名前缀",
-        "tooltip": "生成数量大于1时，要保存文件的前缀。可以包含格式化信息，如 %date:yyyy-MM-dd% 或 %EmptyLatentImage.width%，以包含来自节点的值。"
-      },
-      "save_last_frame_batch": {
-        "name": "保存尾帧",
-        "tooltip": "生成数量大于1时，是否同时保存所有视频的最后一帧。"
-      },
-      "non_blocking": {
-        "name": "非阻塞模式",
-        "tooltip": "启用后，任务将提交到后台执行，工作流将暂停。再次运行时会检查任务状态。"
-      },
-      "ref_image_1": {
-        "name": "参考图 1",
-        "tooltip": "参考图像。"
-      },
-      "ref_image_2": {
-        "name": "参考图 2",
-        "tooltip": "可选的参考图像。"
-      },
-      "ref_image_3": {
-        "name": "参考图 3",
-        "tooltip": "可选的参考图像。"
-      },
-      "ref_image_4": {
-        "name": "参考图 4",
-        "tooltip": "可选的参考图像。"
-      }
-    },
-    "outputs": {
-      "0": {
-        "name": "视频",
-        "tooltip": "生成的视频文件（批量生成时为按种子排序的第一个）。"
-      },
-      "1": {
-        "name": "最后一帧",
-        "tooltip": "生成的视频的最后一帧图像（批量生成时为按种子排序的第一个）。"
-      },
-      "2": {
-        "name": "响应",
-        "tooltip": "API 的 JSON 格式响应（批量生成时为列表）"
       }
     }
   },

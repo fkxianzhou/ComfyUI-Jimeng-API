@@ -1,17 +1,15 @@
 import random
 import asyncio
-import aiohttp
 import torch
 import comfy.model_management
 import json
-import time
 import re
 
 from comfy_api.latest import io as comfy_io
 
+from volcenginesdkarkruntime.types.images import ImagesResponse
 from volcenginesdkarkruntime.types.images.images import (
     SequentialImageGenerationOptions,
-    ContentGenerationTool,
     OptimizePromptOptions,
 )
 
@@ -27,34 +25,25 @@ from .nodes_shared import (
     create_white_image_tensor,
     safe_cat_tensors,
 )
-from .utils_download import download_url_to_image_tensor_async
+from .utils_download import download_url_to_image_tensor_async, download_url_to_rgba_tensor_async
 from .executor import JimengGenerationExecutor
 
 from .models_config import (
     SEEDREAM_4_MODEL_MAP,
     SEEDREAM_5_MODEL_MAP,
     SEEDREAM_5_PRO_UI_MODEL,
-    SEEDREAM_3_MODELS,
 )
 from .constants import (
     MAX_SEED,
-    MIN_SEED,
     MAX_GENERATION_COUNT,
-    MIN_IMAGE_PIXELS_DEFAULT,
-    MAX_IMAGE_PIXELS_DEFAULT,
-    MIN_IMAGE_PIXELS_V4_5,
     MAX_IMAGE_PIXELS_V4,
-    MIN_IMAGE_PIXELS_V5,
-    MAX_IMAGE_PIXELS_V5,
     MIN_IMAGE_PIXELS_V5_PRO,
     MAX_IMAGE_PIXELS_V5_PRO,
     MIN_ASPECT_RATIO,
     MAX_ASPECT_RATIO,
 )
 from .nodes_image_schema import (
-    RECOMMENDED_SIZES_V3,
     RECOMMENDED_SIZES_V4,
-    RECOMMENDED_SIZES_V5,
     RECOMMENDED_SIZES_V5_PRO,
     get_image_generation_inputs,
 )
@@ -64,6 +53,27 @@ SEEDREAM_5_PRO_SIZE_OVERRIDES = {
     "1600x2848": ("2K", "9:16"),
     "3136x1344": ("2K", "21:9"),
 }
+
+
+# Size tiers and pixel limits match SoulLens's Ark Seedream 5.5 adapter.
+SEEDREAM_55_BACKGROUNDS = ["auto", "opaque", "transparent"]
+SEEDREAM_55_MAX_GENERATIONS = 4
+SEEDREAM_55_SIZES = [
+    "1K", "1024x1024", "1152x864", "864x1152", "1424x800", "800x1424",
+    "1248x832", "832x1248", "1568x672",
+    "1.5K", "1536x1536", "1792x1344", "1344x1792", "2048x1152", "1152x2048",
+    "1872x1248", "1248x1872", "2352x1008",
+    "2K", "2048x2048", "2368x1776", "1776x2368", "2816x1584", "1584x2816",
+    "2496x1664", "1664x2496", "3136x1344", "Custom",
+]
+
+
+def prepare_seedream55_size(size, width, height):
+    if size == "Custom":
+        return validate_custom_size(width, height, 921600, 4624220)
+    if size not in SEEDREAM_55_SIZES:
+        raise JimengException(f"Invalid Seedream 5.5 size: {size}")
+    return size
 
 
 def _prompt_declares_aspect_ratio(prompt: str) -> bool:
@@ -101,7 +111,7 @@ def validate_custom_size(width, height, min_pixels, max_pixels):
     验证自定义宽高是否符合模型的像素限制和宽高比限制。
     """
     total_pixels = width * height
-    if not (min_pixels <= total_pixels <= max_pixels):
+    if width <= 0 or height <= 0 or not (min_pixels <= total_pixels <= max_pixels):
         raise JimengException(
             get_text("err_pixels_range").format(
                 min=min_pixels,
@@ -179,131 +189,6 @@ def _prepare_multi_image_inputs(images=None, **kwargs):
     return n_input_images, image_param
 
 
-class JimengSeedream3(comfy_io.ComfyNode):
-    """
-    Jimeng Seedream 3 图像生成节点。
-    支持文生图。
-    """
-    RECOMMENDED_SIZES = RECOMMENDED_SIZES_V3
-
-    @classmethod
-    def define_schema(cls) -> comfy_io.Schema:
-        return comfy_io.Schema(
-            node_id="JimengSeedream3",
-            display_name="Jimeng Seedream 3",
-            category=GLOBAL_CATEGORY,
-            is_deprecated=True,
-            inputs=[
-                JimengClientType.Input("client"),
-                comfy_io.String.Input("prompt", multiline=True, default=""),
-                comfy_io.Float.Input(
-                    "guidance_scale", default=5.0, min=1.0, max=10.0, step=0.1
-                ),
-            ] + get_image_generation_inputs(cls.RECOMMENDED_SIZES),
-            hidden=[comfy_io.Hidden.unique_id, comfy_io.Hidden.prompt],
-            outputs=[
-                comfy_io.Image.Output(display_name="image"),
-                comfy_io.String.Output(display_name="response"),
-            ],
-        )
-
-    @classmethod
-    async def execute(
-        cls,
-        client,
-        prompt,
-        size,
-        width,
-        height,
-        seed,
-        generation_count,
-        watermark,
-        guidance_scale,
-    ) -> comfy_io.NodeOutput:
-        node_id = cls.hidden.unique_id
-        ark_client = client.ark
-
-        if size == "Custom":
-            size_param = validate_custom_size(
-                width,
-                height,
-                MIN_IMAGE_PIXELS_DEFAULT,
-                MAX_IMAGE_PIXELS_DEFAULT,
-            )
-        else:
-            size_param = size.split(" ")[0]
-
-        model_id = SEEDREAM_3_MODELS["t2i"]
-
-        client.check_quota(model_id, generation_count)
-
-        if generation_count > 1:
-            log_msg("batch_submit_start", count=generation_count, model=model_id)
-
-        async def _generate_single(idx, session):
-            current_seed = random.randint(0, MAX_SEED) if seed == -1 else seed + idx
-
-            def _call_api():
-                kwargs = {
-                    "model": model_id,
-                    "prompt": prompt,
-                    "size": size_param,
-                    "response_format": "url",
-                    "watermark": watermark,
-                    "seed": current_seed,
-                    "guidance_scale": guidance_scale,
-                }
-
-                return ark_client.images.generate(**kwargs)
-
-            try:
-                comfy.model_management.throw_exception_if_processing_interrupted()
-                resp = await asyncio.to_thread(_call_api)
-                comfy.model_management.throw_exception_if_processing_interrupted()
-
-                image_tensor = await download_url_to_image_tensor_async(
-                    session, resp.data[0].url
-                )
-
-                if image_tensor is None:
-                    raise JimengException(get_text("err_download_img"))
-
-                output_response = {
-                    "batch_index": idx,
-                    "model": resp.model,
-                    "created": resp.created,
-                    "url": resp.data[0].url,
-                    "revised_prompt": getattr(resp.data[0], "revised_prompt", None),
-                }
-                return image_tensor, output_response
-            except Exception as e:
-                if isinstance(e, comfy.model_management.InterruptProcessingException):
-                    raise e
-                raise JimengException(format_api_error(e))
-        
-        node_count = get_node_count_in_workflow("JimengSeedream3", prompt=cls.hidden.prompt)
-        # log_msg("debug_node_count", count=node_count, type="JimengSeedream3")
-        ignore_errors = node_count > 1
-        
-        executor = JimengGenerationExecutor(client, node_id, ignore_errors=ignore_errors)
-        tensors, metadata = await executor.run_parallel_requests(generation_count, _generate_single)
-        
-        if tensors:
-            try:
-                count = tensors[0].shape[0] if isinstance(tensors, list) else tensors.shape[0]
-                client.update_usage(model_id, count)
-            except:
-                pass
-        
-        if not tensors:
-             return comfy_io.NodeOutput(create_white_image_tensor(), "[]")
-
-        output_tensor = safe_cat_tensors(tensors)
-        
-        return comfy_io.NodeOutput(
-            output_tensor, json.dumps(metadata, indent=2)
-        )
-
 class JimengSeedream4(comfy_io.ComfyNode):
     """
     Jimeng Seedream 4 图像生成节点。
@@ -373,7 +258,7 @@ class JimengSeedream4(comfy_io.ComfyNode):
 
         model_id = SEEDREAM_4_MODEL_MAP.get(model_version)
         if not model_id:
-            model_id = list(SEEDREAM_4_MODEL_MAP.values())[0]
+            raise JimengException(get_text("err_model_not_supported").format(model=model_version))
 
         sequential_param = "auto" if enable_group_generation else "disabled"
         n_input_images, image_param = _prepare_multi_image_inputs(images, **kwargs)
@@ -389,10 +274,6 @@ class JimengSeedream4(comfy_io.ComfyNode):
 
         if size == "Custom":
             min_pixels = 1280 * 720
-
-            if "4.5" in model_version:
-                min_pixels = MIN_IMAGE_PIXELS_V4_5
-
             size_str = validate_custom_size(
                 width,
                 height,
@@ -466,10 +347,8 @@ class JimengSeedream4(comfy_io.ComfyNode):
 class JimengSeedream5(comfy_io.ComfyNode):
     """
     Jimeng Seedream 5 图像生成节点。
-    支持文生图、组图生成，并使用流式 API 接收结果。
+    支持 Seedream 5.0 Pro 和 5.5 文生图、参考图和遮罩输出。
     """
-    RECOMMENDED_SIZES = RECOMMENDED_SIZES_V5
-
     @staticmethod
     def _model_inputs(model_version):
         if model_version == SEEDREAM_5_PRO_UI_MODEL:
@@ -496,13 +375,12 @@ class JimengSeedream5(comfy_io.ComfyNode):
 
         return [
             comfy_io.String.Input("prompt", multiline=True, default=""),
-            *get_image_generation_inputs(
-                RECOMMENDED_SIZES_V5,
-                default_width=2048,
-                default_height=2048,
-                enable_group_generation=True,
-                enable_web_search=True,
-            ),
+            comfy_io.Combo.Input("size", options=SEEDREAM_55_SIZES, default="2K"),
+            comfy_io.Int.Input("width", default=2048, min=1, max=8192),
+            comfy_io.Int.Input("height", default=2048, min=1, max=8192),
+            comfy_io.Int.Input("generation_count", default=1, min=1, max=SEEDREAM_55_MAX_GENERATIONS),
+            comfy_io.Combo.Input("background", options=SEEDREAM_55_BACKGROUNDS, default="auto"),
+            comfy_io.Boolean.Input("watermark", default=False),
         ]
 
     @classmethod
@@ -512,8 +390,8 @@ class JimengSeedream5(comfy_io.ComfyNode):
             display_name="Jimeng Seedream 5",
             category=GLOBAL_CATEGORY,
             description=(
-                "Generate images with Seedream 5 Pro or Lite. Pro supports prompt "
-                "optimization; Lite supports grouped generation and web search."
+                "Generate images with Seedream 5.0 Pro or 5.5. Seedream 5.5 "
+                "supports transparent backgrounds and returns a transparency mask."
             ),
             inputs=[
                 JimengClientType.Input("client"),
@@ -532,6 +410,7 @@ class JimengSeedream5(comfy_io.ComfyNode):
             outputs=[
                 comfy_io.Image.Output(display_name="images"),
                 comfy_io.String.Output(display_name="response"),
+                comfy_io.Mask.Output(display_name="mask"),
             ],
         )
 
@@ -541,9 +420,6 @@ class JimengSeedream5(comfy_io.ComfyNode):
         client,
         model_version,
         prompt="",
-        enable_group_generation=False,
-        enable_web_search=False,
-        max_images=1,
         size="2K (Adaptive)",
         width=2048,
         height=2048,
@@ -551,6 +427,7 @@ class JimengSeedream5(comfy_io.ComfyNode):
         generation_count=1,
         watermark=False,
         thinking=True,
+        background="auto",
         images=None,
         **kwargs,
     ) -> comfy_io.NodeOutput:
@@ -561,11 +438,6 @@ class JimengSeedream5(comfy_io.ComfyNode):
             model_config = model_version
             model_version = model_config.get("model_version", SEEDREAM_5_PRO_UI_MODEL)
             prompt = model_config.get("prompt", prompt)
-            enable_group_generation = model_config.get(
-                "enable_group_generation", enable_group_generation
-            )
-            enable_web_search = model_config.get("enable_web_search", enable_web_search)
-            max_images = model_config.get("max_images", max_images)
             size = model_config.get("size", size)
             width = model_config.get("width", width)
             height = model_config.get("height", height)
@@ -573,6 +445,7 @@ class JimengSeedream5(comfy_io.ComfyNode):
             generation_count = model_config.get("generation_count", generation_count)
             watermark = model_config.get("watermark", watermark)
             thinking = model_config.get("thinking", thinking)
+            background = model_config.get("background", background)
 
         model_id = SEEDREAM_5_MODEL_MAP.get(model_version)
         if not model_id:
@@ -580,47 +453,24 @@ class JimengSeedream5(comfy_io.ComfyNode):
 
         is_pro = model_version == SEEDREAM_5_PRO_UI_MODEL
 
-        sequential_param = "auto" if enable_group_generation and not is_pro else "disabled"
         n_input_images, image_param = _prepare_multi_image_inputs(images, **kwargs)
-
-        if is_pro and n_input_images > 10:
+        if n_input_images > 10:
             raise JimengException(get_text("err_img_limit_10"))
         if is_pro and n_input_images and not thinking:
             raise JimengException(get_text("err_seedream5_pro_thinking_required"))
 
-        if sequential_param == "auto":
-            total_count = n_input_images + max_images
-            if total_count > 15:
-                raise JimengException(
-                    get_text("err_img_limit_group_15").format(
-                        n=n_input_images, max=max_images, total=total_count
-                    )
-                )
-
         if is_pro:
             prompt, size_str = prepare_seedream5_pro_size(prompt, size, width, height)
-        elif size == "Custom":
-            min_pixels = MIN_IMAGE_PIXELS_V5
-
-            size_str = validate_custom_size(
-                width,
-                height,
-                min_pixels,
-                MAX_IMAGE_PIXELS_V5,
-            )
         else:
-            size_str = size.split(" ")[0]
+            size_str = prepare_seedream55_size(size, width, height)
+            if not 1 <= generation_count <= SEEDREAM_55_MAX_GENERATIONS:
+                raise JimengException(
+                    f"Seedream 5.5 requires 1–{SEEDREAM_55_MAX_GENERATIONS} images per run."
+                )
+            if background not in SEEDREAM_55_BACKGROUNDS:
+                raise JimengException(f"Invalid Seedream 5.5 background: {background}")
 
-        seq_options = None
-        if sequential_param == "auto":
-            seq_options = SequentialImageGenerationOptions(max_images=max_images)
-
-        client.check_quota(
-            model_id,
-            generation_count * max_images
-            if enable_group_generation and not is_pro
-            else generation_count,
-        )
+        client.check_quota(model_id, generation_count)
 
         if generation_count > 1:
             log_msg("batch_submit_start", count=generation_count, model=model_id)
@@ -632,87 +482,61 @@ class JimengSeedream5(comfy_io.ComfyNode):
         executor = JimengGenerationExecutor(client, node_id, ignore_errors=ignore_errors)
 
         async def _generate_single(idx, session):
-            current_seed = random.randint(0, MAX_SEED) if seed == -1 else seed + idx
-
-            if is_pro:
-                request_kwargs = {
-                    "model": model_id,
-                    "prompt": prompt,
-                    "size": size_str,
-                    "response_format": "url",
-                    "watermark": watermark,
-                    "seed": current_seed,
-                    "optimize_prompt_options": OptimizePromptOptions(
-                        thinking="enabled" if thinking else "disabled"
-                    ),
-                }
-                if image_param:
-                    request_kwargs["image"] = image_param
-
-                try:
-                    comfy.model_management.throw_exception_if_processing_interrupted()
-                    response = await asyncio.to_thread(
-                        ark_client.images.generate, **request_kwargs
-                    )
-                    comfy.model_management.throw_exception_if_processing_interrupted()
-
-                    urls = [
-                        getattr(item, "url", None)
-                        for item in (getattr(response, "data", None) or [])
-                    ]
-                    urls = [url for url in urls if url]
-                    if not urls:
-                        raise JimengException(get_text("err_download_img"))
-
-                    downloaded = await asyncio.gather(
-                        *[
-                            download_url_to_image_tensor_async(session, url)
-                            for url in urls
-                        ]
-                    )
-                    downloaded = [tensor for tensor in downloaded if tensor is not None]
-                    if not downloaded:
-                        raise JimengException(get_text("err_download_img"))
-
-                    metadata = {
-                        "batch_index": idx,
-                        "model": getattr(response, "model", model_id),
-                        "created": getattr(response, "created", None),
-                        "urls": urls,
-                    }
-                    return safe_cat_tensors(downloaded), metadata
-                except comfy.model_management.InterruptProcessingException:
-                    raise
-                except Exception as exc:
-                    if isinstance(exc, JimengException):
-                        raise
-                    raise JimengException(format_api_error(exc))
-            
-            request_kwargs = {
+            request = {
                 "model": model_id,
                 "prompt": prompt,
                 "size": size_str,
-                "response_format": "b64_json",
+                "response_format": "url",
                 "watermark": watermark,
-                "seed": current_seed,
-                "sequential_image_generation": sequential_param,
             }
-            if enable_web_search:
-                request_kwargs["tools"] = [ContentGenerationTool(type="web_search")]
-
             if image_param:
-                request_kwargs["image"] = image_param
-            if seq_options:
-                request_kwargs["sequential_image_generation_options"] = seq_options
-                
-            return await executor.stream_generation_helper(
-                session,
-                ark_client,
-                request_kwargs,
-                idx,
-                enable_group_generation,
-                generation_count,
-            )
+                request["image"] = image_param
+            if is_pro:
+                request["seed"] = random.randint(0, MAX_SEED) if seed == -1 else seed + idx
+                request["optimize_prompt_options"] = OptimizePromptOptions(
+                    thinking="enabled" if thinking else "disabled"
+                )
+            else:
+                request["background"] = background
+                if background == "transparent":
+                    request["output_format"] = "png"
+
+            try:
+                comfy.model_management.throw_exception_if_processing_interrupted()
+                if is_pro:
+                    response = await asyncio.to_thread(ark_client.images.generate, **request)
+                else:
+                    # The SDK convenience method serializes unsupported fields as null.
+                    response = await asyncio.to_thread(
+                        ark_client.post, "/images/generations",
+                        body=request, cast_to=ImagesResponse,
+                    )
+                comfy.model_management.throw_exception_if_processing_interrupted()
+                urls = [
+                    item.url for item in (getattr(response, "data", None) or [])
+                    if getattr(item, "url", None)
+                ]
+                download = (
+                    download_url_to_image_tensor_async if is_pro
+                    else download_url_to_rgba_tensor_async
+                )
+                downloaded = [
+                    tensor for tensor in await asyncio.gather(
+                        *(download(session, url) for url in urls)
+                    ) if tensor is not None
+                ]
+                if not downloaded:
+                    raise JimengException(get_text("err_download_img"))
+                return safe_cat_tensors(downloaded), {
+                    "batch_index": idx,
+                    "model": getattr(response, "model", model_id),
+                    "created": getattr(response, "created", None),
+                    "urls": urls,
+                }
+            except (comfy.model_management.InterruptProcessingException, JimengException):
+                raise
+            except Exception as exc:
+                raise JimengException(format_api_error(exc)) from exc
 
         tensors, metadata = await executor.run_parallel_requests(generation_count, _generate_single)
 
@@ -724,10 +548,12 @@ class JimengSeedream5(comfy_io.ComfyNode):
                 pass
         
         if not tensors:
-             return comfy_io.NodeOutput(create_white_image_tensor(), "[]")
-             
+            image = create_white_image_tensor()
+            return comfy_io.NodeOutput(image, "[]", torch.zeros_like(image[..., 0]))
+
         output_tensor = safe_cat_tensors(tensors)
-        
-        return comfy_io.NodeOutput(
-            output_tensor, json.dumps(metadata, indent=2)
+        mask = (
+            1.0 - output_tensor[..., 3] if output_tensor.shape[-1] == 4
+            else torch.zeros_like(output_tensor[..., 0])
         )
+        return comfy_io.NodeOutput(output_tensor[..., :3], json.dumps(metadata, indent=2), mask)

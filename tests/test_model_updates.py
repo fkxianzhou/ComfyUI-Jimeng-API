@@ -7,6 +7,7 @@ import sys
 import types
 import unittest
 from types import SimpleNamespace
+from unittest.mock import patch
 
 
 COMFY_ROOT = os.environ.get("COMFYUI_ROOT", r"F:\ComfyUI")
@@ -70,10 +71,37 @@ class ModelConfigurationTests(unittest.TestCase):
                 nodes_video.validate_seedance2_resolution(model, "4k")
         self.assertEqual(
             models_config.VIDEO_2_MODEL_RESOLUTIONS["doubao-seedance-2-5"],
-            ["480p", "720p"],
+            ["480p", "720p", "1080p", "4k"],
         )
-        with self.assertRaises(Exception):
-            nodes_video.validate_seedance2_resolution("doubao-seedance-2-5", "1080p")
+        flash = models_config.SEEDANCE_25_FLASH_UI_MODEL
+        self.assertEqual(nodes_video.resolve_model_id(flash), "doubao-seedance-2-5-flash-261115")
+        self.assertEqual(nodes_video.validate_seedance2_resolution(flash, "720p"), "720p")
+        with self.assertRaises(nodes_video.JimengException):
+            nodes_video.validate_seedance2_resolution(flash, "1080p")
+        self.assertEqual(nodes_video.validate_seedance2_duration(flash, 30), 30)
+        self.assertEqual(
+            nodes_video.validate_seedance2_reference_counts(
+                flash, [object()] * 10, [object()] * 5, [object()] * 5
+            ),
+            {"images": 10, "videos": 5, "audios": 5},
+        )
+        for index, max_count in enumerate((10, 5, 5)):
+            refs = [[], [], []]
+            refs[index] = [object()] * (max_count + 1)
+            with self.assertRaises(nodes_video.JimengException):
+                nodes_video.validate_seedance2_reference_counts(flash, *refs)
+
+    def test_retired_options_are_not_advertised(self):
+        self.assertEqual(
+            models_config.SEEDREAM_4_MODEL_MAP,
+            {"doubao-seedream-4.0": "doubao-seedream-4-0-20260415"},
+        )
+        self.assertEqual(
+            set(models_config.SEEDREAM_5_MODEL_MAP),
+            {"doubao-seedream-5.0-pro", "doubao-seedream-5.5"},
+        )
+        self.assertEqual(set(models_config.VIDEO_MODEL_MAP), set(models_config.VIDEO_2_UI_OPTIONS))
+        self.assertFalse(any("seedance-1" in value for value in models_config.VIDEO_MODEL_MAP.values()))
 
     def test_seedance25_duration_and_reference_limits(self):
         self.assertEqual(
@@ -124,31 +152,26 @@ class ModelConfigurationTests(unittest.TestCase):
         self.assertEqual(duration_input.max, 30)
 
         video_schema = nodes_video.JimengSeedance2.define_schema()
-        dynamic_inputs = {item.id: item for item in video_schema.inputs[2:5]}
+        dynamic_inputs = {item.id: item for item in video_schema.inputs}
         self.assertEqual(len(dynamic_inputs["ref_images"].template.names), 30)
         self.assertEqual(len(dynamic_inputs["ref_videos"].template.names), 10)
         self.assertEqual(len(dynamic_inputs["ref_audios"].template.names), 10)
 
-        lite = next(
-            option
-            for option in image_combo.options
-            if option.key == "doubao-seedream-5.0-lite"
+        seedream55 = next(
+            option for option in image_combo.options
+            if option.key == models_config.SEEDREAM_55_UI_MODEL
         )
         self.assertEqual(
-            [item.id for item in lite.inputs],
-            [
-                "prompt",
-                "size",
-                "width",
-                "height",
-                "seed",
-                "enable_group_generation",
-                "max_images",
-                "enable_web_search",
-                "generation_count",
-                "watermark",
-            ],
+            [item.id for item in seedream55.inputs],
+            ["prompt", "size", "width", "height", "generation_count", "background", "watermark"],
         )
+        background = next(i for i in seedream55.inputs if i.id == "background")
+        self.assertEqual(background.options, ["auto", "opaque", "transparent"])
+        flash = next(
+            option for option in video_combo.options
+            if option.key == models_config.SEEDANCE_25_FLASH_UI_MODEL
+        )
+        self.assertEqual(next(i for i in flash.inputs if i.id == "output_format").options, ["mp4", "mov"])
 
         pro = image_combo.options[0]
         size_input = next(item for item in pro.inputs if item.id == "size")
@@ -376,7 +399,7 @@ class RequestAndEstimationTests(unittest.TestCase):
 
 
 class Seedream4PromptOptimizationTests(unittest.IsolatedAsyncioTestCase):
-    async def test_only_seedream_4_0_sends_prompt_optimization(self):
+    async def test_seedream_4_0_prompt_optimization_and_retired_4_5(self):
         import torch
 
         requests = []
@@ -435,9 +458,10 @@ class Seedream4PromptOptimizationTests(unittest.IsolatedAsyncioTestCase):
             await nodes_image.JimengSeedream4.execute(
                 model_version="doubao-seedream-4.0", **{**common, "thinking": False}
             )
-            await nodes_image.JimengSeedream4.execute(
-                model_version="doubao-seedream-4.5", **common
-            )
+            with self.assertRaises(nodes_image.JimengException):
+                await nodes_image.JimengSeedream4.execute(
+                    model_version="doubao-seedream-4.5", **common
+                )
         finally:
             executor.JimengGenerationExecutor.stream_generation_helper = old_stream
             nodes_image.get_node_count_in_workflow = old_count
@@ -452,7 +476,8 @@ class Seedream4PromptOptimizationTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(requests[0]["optimize_prompt_options"].mode, "standard")
         self.assertNotIn("optimize_prompt_options", requests[1])
-        self.assertNotIn("optimize_prompt_options", requests[2])
+        self.assertEqual(len(requests), 2)
+        self.assertEqual(requests[0]["model"], "doubao-seedream-4-0-20260415")
 
 
 class Seedream5ProTests(unittest.IsolatedAsyncioTestCase):
@@ -696,6 +721,110 @@ class Seedance25ExecutionTests(unittest.IsolatedAsyncioTestCase):
                 delattr(nodes_video.JimengSeedance2, "hidden")
             else:
                 nodes_video.JimengSeedance2.hidden = old_hidden
+
+
+class SoulLensModelRequestTests(unittest.IsolatedAsyncioTestCase):
+    async def test_seedream55_wire_parameters_and_mask(self):
+        import httpx
+        import torch
+        from PIL import Image
+        from volcenginesdkarkruntime import Ark
+
+        submitted = []
+
+        def transport(request):
+            self.assertTrue(request.url.path.endswith("/images/generations"))
+            submitted.append(json.loads(request.content))
+            return httpx.Response(200, json={
+                "model": "doubao-seedream-5-5-261028", "created": 1,
+                "data": [{"url": "https://example.invalid/image.png"}],
+            })
+
+        png = io.BytesIO()
+        Image.new("RGBA", (2, 1), (255, 0, 0, 64)).save(png, format="PNG")
+        with httpx.Client(transport=httpx.MockTransport(transport)) as http:
+            client = SimpleNamespace(
+                ark=Ark(api_key="not-a-live-key", http_client=http, max_retries=0),
+                check_quota=lambda *_: None, update_usage=lambda *_: None,
+            )
+            with (
+                patch.object(executor.PromptServer, "instance", SimpleNamespace(), create=True),
+                patch.object(nodes_image.JimengSeedream5, "hidden",
+                             SimpleNamespace(unique_id="seedream55-test", prompt={}), create=True),
+                patch(f"{PACKAGE_NAME}.nodes.utils_download._fetch_data_from_url_async",
+                      return_value=png.getvalue()),
+            ):
+                result = await nodes_image.JimengSeedream5.execute(client, {
+                    "model_version": "doubao-seedream-5.5", "prompt": "test",
+                    "size": "1.5K", "background": "transparent",
+                }, images=torch.zeros((1, 16, 16, 3)))
+
+        self.assertEqual(tuple(result[0].shape), (1, 1, 2, 3))
+        self.assertAlmostEqual(result[2][0, 0, 0].item(), 1 - 64 / 255)
+        self.assertEqual(len(submitted), 1)
+        call = submitted[0]
+        self.assertEqual(call["model"], "doubao-seedream-5-5-261028")
+        self.assertEqual(call["size"], "1.5K")
+        self.assertEqual(call["output_format"], "png")
+        self.assertEqual(call["background"], "transparent")
+        self.assertTrue(call["image"].startswith("data:image/jpeg;base64,"))
+        for key in ("seed", "optimize_prompt_options", "sequential_image_generation", "tools"):
+            self.assertNotIn(key, call)
+
+    async def test_flash_execute_path_and_mov(self):
+        from unittest.mock import AsyncMock
+        mock = AsyncMock(return_value="not-submitted")
+        with (
+            patch.object(nodes_video.JimengVideoBase, "_common_generation_logic", mock),
+            patch.object(nodes_video.JimengSeedance2, "hidden",
+                         SimpleNamespace(unique_id="flash-test", prompt={}), create=True),
+        ):
+            result = await nodes_video.JimengSeedance2.execute(
+                SimpleNamespace(), {
+                    "model_version": "doubao-seedance-2-5-flash", "prompt": "test",
+                    "resolution": "720p", "duration": 30, "aspect_ratio": "9:16",
+                    "output_format": "mov", "enable_web_search": True,
+                }
+            )
+        self.assertEqual(result, "not-submitted")
+        self.assertEqual(mock.await_args.args[2:5], (30, "720p", "9:16"))
+        self.assertEqual(mock.await_args.kwargs["model_name"], "doubao-seedance-2-5-flash-261115")
+        self.assertEqual(mock.await_args.kwargs["extra_api_params"], {
+            "generate_audio": True,
+            "extra_body": {"output_format": "mov"},
+            "tools": [{"type": "web_search"}],
+        })
+
+    def test_flash_sdk_places_mov_at_the_top_level(self):
+        import httpx
+        from volcenginesdkarkruntime import Ark
+
+        submitted = []
+
+        def transport(request):
+            self.assertTrue(request.url.path.endswith("/contents/generations/tasks"))
+            submitted.append(json.loads(request.content))
+            return httpx.Response(200, json={"id": "fixture-only"})
+
+        with httpx.Client(transport=httpx.MockTransport(transport)) as http:
+            client = Ark(api_key="not-a-live-key", http_client=http, max_retries=0)
+            response = client.content_generation.tasks.create(
+                model=models_config.VIDEO_MODEL_MAP[models_config.SEEDANCE_25_FLASH_UI_MODEL],
+                content=[{"type": "text", "text": "test"}],
+                resolution="720p", ratio="9:16", duration=30,
+                extra_body={"output_format": "mov"},
+            )
+        self.assertEqual(response.id, "fixture-only")
+        self.assertEqual(len(submitted), 1)
+        self.assertEqual(submitted[0]["output_format"], "mov")
+        self.assertEqual(submitted[0]["ratio"], "9:16")
+        self.assertEqual(submitted[0]["duration"], 30)
+
+    def test_seedream55_custom_size_guard(self):
+        self.assertEqual(nodes_image.prepare_seedream55_size("Custom", 1728, 2400), "1728x2400")
+        for width, height in ((800, 800), (3000, 3000), (1, 1000000)):
+            with self.assertRaises(nodes_image.JimengException):
+                nodes_image.prepare_seedream55_size("Custom", width, height)
 
 
 class ReferenceVideoTests(unittest.TestCase):

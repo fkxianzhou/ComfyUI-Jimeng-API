@@ -5,7 +5,6 @@ import datetime
 import asyncio
 import aiohttp
 import json
-import math
 import logging
 import base64
 import io
@@ -13,11 +12,9 @@ import wave
 import hashlib
 from urllib.parse import urlparse
 
-import folder_paths
 import comfy.model_management
 from server import PromptServer
 import torch
-import PIL.Image
 import numpy
 
 try:
@@ -48,14 +45,8 @@ from .nodes_video_schema import (
     get_seedance2_resolutions,
     get_aspect_ratio_input,
     _calculate_duration_and_frames_args,
-    ASPECT_RATIOS,
     resolve_model_id,
     resolve_query_models,
-    VIDEO_1_UI_OPTIONS,
-    VIDEO_1_5_UI_OPTIONS,
-    VIDEO_2_UI_OPTIONS,
-    QUERY_TASKS_MODEL_LIST,
-    REF_IMG_2_VIDEO_MODEL_ID,
 )
 from .utils_download import (
     download_video_to_temp,
@@ -71,6 +62,9 @@ from .executor import (
     HISTORY_PAGE_SIZE,
 )
 from .models_config import (
+    SEEDANCE_25_UI_MODELS,
+    VIDEO_2_UI_OPTIONS,
+    QUERY_TASKS_MODEL_LIST,
     VIDEO_MODEL_MAP,
     VIDEO_2_MODEL_RESOLUTIONS,
     VIDEO_2_MODEL_MAX_DURATIONS,
@@ -82,7 +76,6 @@ logging.getLogger("httpx").setLevel(logging.ERROR)
 
 
 NON_BLOCKING_TASK_CACHE = {}
-LAST_SEEDANCE_1_5_DRAFT_TASK_ID = {}
 COMFY_VIDEO_UPLOAD_CACHE = {}
 COMFY_VIDEO_UPLOAD_CACHE_TTL_SECONDS = 86400
 COMFY_VIDEO_UPLOAD_CACHE_MAX_ENTRIES = 256
@@ -211,7 +204,6 @@ def validate_seedance2_reference_counts(model_version, images, videos, audios):
 
 from .constants import (
     VIDEO_MAX_SEED,
-    VIDEO_DEFAULT_TIMEOUT,
     IMAGE_MIN_EDGE,
     IMAGE_MAX_EDGE,
     IMAGE_MIN_RATIO,
@@ -724,6 +716,7 @@ class JimengVideoBase:
         generation_count,
         save_last_frame_batch,
         session,
+        output_format=None,
     ):
         """
         异步处理批量任务成功的结果。
@@ -743,7 +736,8 @@ class JimengVideoBase:
             seed = getattr(task, "seed", random.randint(0, VIDEO_MAX_SEED))
 
             v_coro = download_video_to_temp(
-                session, video_url, video_prefix, seed, temp_save_path
+                session, video_url, video_prefix, seed, temp_save_path,
+                output_format=getattr(task, "output_format", None) or output_format,
             )
 
             f_coro = None
@@ -956,6 +950,7 @@ class JimengVideoBase:
                     generation_count,
                     save_last_frame_batch,
                     session,
+                    output_format=(extra_api_params.get("extra_body") or {}).get("output_format"),
                 )
                 await asyncio.sleep(0.25)
             
@@ -983,390 +978,6 @@ class JimengVideoBase:
             raise JimengException(format_api_error(e))
 
 
-class JimengSeedance1(JimengVideoBase, comfy_io.ComfyNode):
-    """
-    Jimeng Seedance 1.0 视频生成节点。
-    支持文生视频和图生视频。
-    """
-    @classmethod
-    def define_schema(cls) -> comfy_io.Schema:
-        return comfy_io.Schema(
-            node_id="JimengSeedance1",
-            display_name="Jimeng Seedance 1.0",
-            category=GLOBAL_CATEGORY,
-            is_output_node=True,
-            inputs=[
-                JimengClientType.Input("client"),
-                comfy_io.Combo.Input(
-                    "model_version",
-                    options=VIDEO_1_UI_OPTIONS,
-                    default=VIDEO_1_UI_OPTIONS[0],
-                ),
-                comfy_io.String.Input("prompt", multiline=True, default=""),
-            ]
-            + get_common_video_seed_inputs()
-            + [
-                get_resolution_input(default="720p", support_1080p=True),
-                get_aspect_ratio_input(default="adaptive", include_adaptive=True),
-                get_duration_input(
-                    default=5.0, min_val=1.2, max_val=12.0, step=0.2, is_int=False
-                ),
-                comfy_io.Boolean.Input("camerafixed", default=True),
-            ]
-            + get_common_video_runtime_inputs(include_offline=True)
-            + [
-                comfy_io.Image.Input("image", optional=True),
-                comfy_io.Image.Input("last_frame_image", optional=True),
-            ],
-            hidden=[comfy_io.Hidden.unique_id, comfy_io.Hidden.prompt],
-            outputs=[
-                comfy_io.Video.Output(display_name="video"),
-                comfy_io.Image.Output(display_name="last_frame"),
-                comfy_io.String.Output(display_name="response"),
-            ],
-        )
-
-    @classmethod
-    async def execute(
-        cls,
-        client,
-        model_version,
-        prompt,
-        duration,
-        resolution,
-        aspect_ratio,
-        camerafixed,
-        enable_random_seed,
-        seed,
-        generation_count,
-        filename_prefix,
-        save_last_frame_batch,
-        enable_offline_inference,
-        non_blocking,
-        image=None,
-        last_frame_image=None,
-    ) -> comfy_io.NodeOutput:
-
-        node_id = cls.hidden.unique_id
-
-        if image is None and aspect_ratio == "adaptive":
-            aspect_ratio = "16:9"
-
-        final_model_name = resolve_model_id(model_version, image)
-
-        helper = JimengVideoBase()
-        helper.NON_BLOCKING_TASK_CACHE = cls.NON_BLOCKING_TASK_CACHE
-
-        helper._validate_reference_image_constraints(image)
-        helper._validate_reference_image_constraints(last_frame_image)
-
-        content = []
-        total_image_request_bytes = 0
-        total_image_request_bytes += helper._append_image_content(content, image, "first_frame")
-
-        if last_frame_image is not None:
-            if image is None:
-                raise JimengException(get_text("popup_first_frame_missing"))
-            total_image_request_bytes += helper._append_image_content(content, last_frame_image, "last_frame")
-
-        total_image_request_mb = float(total_image_request_bytes) / (1024.0 * 1024.0)
-        if total_image_request_mb > REF_IMAGE_MAX_TOTAL_REQUEST_MB:
-            raise JimengException(
-                get_text("popup_ref_image_total_size_exceeded").format(
-                    max_mb=REF_IMAGE_MAX_TOTAL_REQUEST_MB, size_mb=f"{total_image_request_mb:.3f}"
-                )
-            )
-
-        service_tier, execution_expires_after = helper._get_service_options(
-            enable_offline_inference, VIDEO_DEFAULT_TIMEOUT
-        )
-
-        return await helper._common_generation_logic(
-            client,
-            prompt,
-            duration,
-            resolution,
-            aspect_ratio,
-            seed,
-            generation_count,
-            filename_prefix,
-            save_last_frame_batch,
-            non_blocking,
-            node_id,
-            model_name=final_model_name,
-            content=content,
-            forbidden_params=[
-                "resolution",
-                "ratio",
-                "dur",
-                "frames",
-                "camerafixed",
-                "seed",
-            ],
-            extra_api_params={"camera_fixed": camerafixed},
-            service_tier=service_tier,
-            execution_expires_after=execution_expires_after,
-            enable_random_seed=enable_random_seed,
-            node_class_type="JimengSeedance1",
-            workflow_prompt=cls.hidden.prompt,
-        )
-
-
-class JimengSeedance1_5(JimengVideoBase, comfy_io.ComfyNode):
-    """
-    Jimeng Seedance 1.5 Pro 视频生成节点。
-    支持文生视频、图生视频，以及草稿模式和草稿复用。
-    """
-    @classmethod
-    def define_schema(cls) -> comfy_io.Schema:
-        return comfy_io.Schema(
-            node_id="JimengSeedance1_5",
-            display_name="Jimeng Seedance 1.5 Pro",
-            category=GLOBAL_CATEGORY,
-            is_output_node=True,
-            inputs=[
-                JimengClientType.Input("client"),
-                comfy_io.Combo.Input(
-                    "model_version",
-                    options=VIDEO_1_5_UI_OPTIONS,
-                    default=VIDEO_1_5_UI_OPTIONS[0],
-                ),
-                comfy_io.String.Input("prompt", multiline=True, default=""),
-            ]
-            + get_common_video_seed_inputs()
-            + [
-                get_resolution_input(default="720p", support_1080p=True),
-                get_aspect_ratio_input(default="adaptive", include_adaptive=True),
-                comfy_io.Boolean.Input("auto_duration", default=False),
-                get_duration_input(default=5, min_val=4, max_val=12, is_int=True),
-                comfy_io.Boolean.Input("generate_audio", default=True),
-                comfy_io.Boolean.Input("draft_mode", default=False),
-                comfy_io.Boolean.Input("reuse_last_draft_task", default=False),
-                comfy_io.String.Input("draft_task_id", default=""),
-                comfy_io.Boolean.Input("camerafixed", default=True),
-            ]
-            + get_common_video_runtime_inputs(include_offline=True)
-            + [
-                comfy_io.Image.Input("image", optional=True),
-                comfy_io.Image.Input("last_frame_image", optional=True),
-            ],
-            hidden=[comfy_io.Hidden.unique_id, comfy_io.Hidden.prompt],
-            outputs=[
-                comfy_io.Video.Output(display_name="video"),
-                comfy_io.Image.Output(display_name="last_frame"),
-                comfy_io.String.Output(display_name="response"),
-            ],
-        )
-
-    @classmethod
-    async def execute(
-        cls,
-        client,
-        model_version,
-        prompt,
-        generate_audio,
-        auto_duration,
-        duration,
-        resolution,
-        aspect_ratio,
-        camerafixed,
-        enable_random_seed,
-        seed,
-        generation_count,
-        filename_prefix,
-        save_last_frame_batch,
-        enable_offline_inference,
-        non_blocking,
-        draft_mode,
-        reuse_last_draft_task,
-        draft_task_id,
-        image=None,
-        last_frame_image=None,
-    ) -> comfy_io.NodeOutput:
-
-        node_id = cls.hidden.unique_id
-
-        global LAST_SEEDANCE_1_5_DRAFT_TASK_ID
-
-        content_for_reuse = None
-
-        if draft_task_id and draft_task_id.strip():
-            content_for_reuse = [
-                {"type": "draft_task", "draft_task": {"id": draft_task_id.strip()}}
-            ]
-
-        elif reuse_last_draft_task and draft_mode:
-            cached = LAST_SEEDANCE_1_5_DRAFT_TASK_ID.get(node_id)
-            if cached:
-                if generation_count == 1:
-                    tid = None
-                    if isinstance(cached, list) and len(cached) > 0:
-                        tid = cached[0]
-                    elif isinstance(cached, str):
-                        tid = cached
-
-                    if tid:
-                        content_for_reuse = [
-                            {"type": "draft_task", "draft_task": {"id": tid}}
-                        ]
-                else:
-                    ids_to_use = []
-                    if isinstance(cached, list):
-                        ids_to_use = cached
-                    elif isinstance(cached, str):
-                        ids_to_use = [cached]
-
-                    if ids_to_use:
-                        content_for_reuse = []
-                        for tid in ids_to_use:
-                            content_for_reuse.append(
-                                [{"type": "draft_task", "draft_task": {"id": tid}}]
-                            )
-
-        final_model_name = resolve_model_id(model_version, image)
-
-        helper = JimengVideoBase()
-        helper.NON_BLOCKING_TASK_CACHE = cls.NON_BLOCKING_TASK_CACHE
-
-        helper._validate_reference_image_constraints(image)
-        helper._validate_reference_image_constraints(last_frame_image)
-
-        service_tier, execution_expires_after = helper._get_service_options(
-            enable_offline_inference, VIDEO_DEFAULT_TIMEOUT
-        )
-
-        node_count = get_node_count_in_workflow("JimengSeedance1_5", prompt=cls.hidden.prompt)
-        # log_msg("debug_node_count", count=node_count, type="JimengSeedance1_5")
-        ignore_errors = node_count > 1
-
-        if content_for_reuse:
-            extra_params = {
-                "resolution": resolution,
-            }
-
-            estimation_duration = 5 if auto_duration else float(duration)
-
-            runner = JimengGenerationExecutor(client, node_id, ignore_errors=ignore_errors)
-            successful_tasks = await runner.run_batch_tasks(
-                model_name=final_model_name,
-                content=content_for_reuse,
-                estimation_duration=estimation_duration,
-                resolution=resolution,
-                generation_count=generation_count,
-                non_blocking=non_blocking,
-                non_blocking_cache_dict=cls.NON_BLOCKING_TASK_CACHE,
-                service_tier=service_tier,
-                execution_expires_after=execution_expires_after,
-                extra_api_params=extra_params,
-                return_last_frame=True,
-            )
-
-            if not successful_tasks and ignore_errors:
-                 dummy_video = None
-                 dummy_video_path = create_white_video_file(filename_prefix, 1024, 1024)
-                 if dummy_video_path and os.path.exists(dummy_video_path):
-                     dummy_video = VideoFromFile(dummy_video_path)
-                 
-                 dummy_frame = create_white_image_tensor(1024, 1024)
-                 return comfy_io.NodeOutput(dummy_video, dummy_frame, json.dumps({"error": "All tasks failed but ignored. Returning dummy video/image."}))
-
-            ret_results = None
-            async with aiohttp.ClientSession(
-                connector=aiohttp.TCPConnector(force_close=True)
-            ) as session:
-                ret_results = await helper._handle_batch_success_async(
-                    successful_tasks,
-                    filename_prefix,
-                    generation_count,
-                    save_last_frame_batch,
-                    session,
-                )
-                await asyncio.sleep(0.25)
-            return ret_results
-
-        content = []
-        total_image_request_bytes = 0
-        total_image_request_bytes += helper._append_image_content(content, image, "first_frame")
-
-        if last_frame_image is not None:
-            if image is None:
-                raise JimengException(get_text("popup_first_frame_missing"))
-            total_image_request_bytes += helper._append_image_content(content, last_frame_image, "last_frame")
-
-        total_image_request_mb = float(total_image_request_bytes) / (1024.0 * 1024.0)
-        if total_image_request_mb > REF_IMAGE_MAX_TOTAL_REQUEST_MB:
-            raise JimengException(
-                get_text("popup_ref_image_total_size_exceeded").format(
-                    max_mb=REF_IMAGE_MAX_TOTAL_REQUEST_MB, size_mb=f"{total_image_request_mb:.3f}"
-                )
-            )
-
-        final_duration = -1.0 if auto_duration else float(duration)
-
-        extra_api_params = {}
-        should_return_last_frame = True
-        final_resolution = resolution
-
-        if draft_mode:
-            extra_api_params["draft"] = True
-            final_resolution = "480p"
-            should_return_last_frame = False
-            service_tier = "default"
-
-        extra_api_params["camera_fixed"] = camerafixed
-        extra_api_params["generate_audio"] = generate_audio
-
-        def _on_tasks_created(tasks):
-            if draft_mode:
-                try:
-                    global LAST_SEEDANCE_1_5_DRAFT_TASK_ID
-                    if tasks and len(tasks) > 0:
-                        if generation_count == 1:
-                            LAST_SEEDANCE_1_5_DRAFT_TASK_ID[node_id] = tasks[0].id
-                        else:
-                            LAST_SEEDANCE_1_5_DRAFT_TASK_ID[node_id] = [
-                                t.id for t in tasks
-                            ]
-                except Exception as e:
-                    print(f"[JimengAI] Failed to record draft task ID: {e}")
-
-        result = await helper._common_generation_logic(
-            client,
-            prompt,
-            final_duration,
-            final_resolution,
-            aspect_ratio,
-            seed,
-            generation_count,
-            filename_prefix,
-            save_last_frame_batch if not draft_mode else False,
-            non_blocking,
-            node_id,
-            model_name=final_model_name,
-            content=content,
-            forbidden_params=[
-                "resolution",
-                "ratio",
-                "dur",
-                "frames",
-                "camerafixed",
-                "seed",
-                "generate_audio",
-            ],
-            service_tier=service_tier,
-            execution_expires_after=execution_expires_after,
-            enable_random_seed=enable_random_seed,
-            is_auto_duration=auto_duration,
-            extra_api_params=extra_api_params,
-            return_last_frame=should_return_last_frame,
-            on_tasks_created=_on_tasks_created,
-            node_class_type="JimengSeedance1_5",
-            workflow_prompt=cls.hidden.prompt,
-        )
-
-        return result
-
-
 class JimengSeedance2(JimengVideoBase, comfy_io.ComfyNode):
     """
     Jimeng Seedance 2.0 / 2.5 视频生成节点。
@@ -1388,6 +999,8 @@ class JimengSeedance2(JimengVideoBase, comfy_io.ComfyNode):
             comfy_io.Boolean.Input("generate_audio", default=True),
             comfy_io.Boolean.Input("enable_web_search", default=False),
             *get_common_video_runtime_inputs(include_offline=False),
+            *([comfy_io.Combo.Input("output_format", options=["mp4", "mov"], default="mp4")]
+              if model_version in SEEDANCE_25_UI_MODELS else []),
         ]
 
     @classmethod
@@ -1397,7 +1010,7 @@ class JimengSeedance2(JimengVideoBase, comfy_io.ComfyNode):
             display_name="Jimeng Seedance 2 / 2.5",
             category=GLOBAL_CATEGORY,
             description=(
-                "Generate or edit video with Seedance 2.0, Fast, Mini, or 2.5. "
+                "Generate or edit video with Seedance 2.0, Fast, Mini, 2.5, or 2.5 Flash. "
                 "Seedance 2.5 supports up to 30-second output and more references."
             ),
             is_output_node=True,
@@ -1470,6 +1083,7 @@ class JimengSeedance2(JimengVideoBase, comfy_io.ComfyNode):
         ref_images=None,
         ref_videos=None,
         ref_audios=None,
+        output_format="mp4",
         **kwargs,
     ) -> comfy_io.NodeOutput:
         node_id = cls.hidden.unique_id
@@ -1494,6 +1108,7 @@ class JimengSeedance2(JimengVideoBase, comfy_io.ComfyNode):
                 "save_last_frame_batch", save_last_frame_batch
             )
             non_blocking = model_config.get("non_blocking", non_blocking)
+            output_format = model_config.get("output_format", output_format)
 
         validate_seedance2_resolution(model_version, resolution)
         duration = validate_seedance2_duration(model_version, duration, auto_duration)
@@ -1509,7 +1124,9 @@ class JimengSeedance2(JimengVideoBase, comfy_io.ComfyNode):
         validate_seedance2_reference_counts(
             model_version, ref_images, ref_videos, ref_audios
         )
-        is_seedance_2_5 = model_version == "doubao-seedance-2-5"
+        is_seedance_2_5 = model_version in SEEDANCE_25_UI_MODELS
+        if output_format not in ({"mp4", "mov"} if is_seedance_2_5 else {"mp4"}):
+            raise JimengException(f"Unsupported output format for {model_version}: {output_format}")
         if is_seedance_2_5 and ref_videos and (
             aspect_ratio != "adaptive" or not auto_duration
         ):
@@ -1651,6 +1268,8 @@ class JimengSeedance2(JimengVideoBase, comfy_io.ComfyNode):
         extra_api_params = {
             "generate_audio": generate_audio,
         }
+        if is_seedance_2_5 and output_format != "mp4":
+            extra_api_params["extra_body"] = {"output_format": output_format}
         if enable_web_search:
             extra_api_params["tools"] = [{"type": "web_search"}]
 
@@ -1684,106 +1303,6 @@ class JimengSeedance2(JimengVideoBase, comfy_io.ComfyNode):
         )
 
 
-class JimengReferenceImage2Video(JimengVideoBase, comfy_io.ComfyNode):
-    """
-    Jimeng 参考图生视频节点。
-    支持使用 1-4 张参考图生成视频。
-    """
-    @classmethod
-    def define_schema(cls) -> comfy_io.Schema:
-        return comfy_io.Schema(
-            node_id="JimengReferenceImage2Video",
-            display_name="Jimeng Reference to Video",
-            category=GLOBAL_CATEGORY,
-            is_output_node=True,
-            is_deprecated=True,
-            inputs=[
-                JimengClientType.Input("client"),
-                comfy_io.String.Input("prompt", multiline=True, default=""),
-            ]
-            + get_common_video_seed_inputs()
-            + [
-                get_resolution_input(default="720p", support_1080p=False),
-                get_aspect_ratio_input(default="16:9", include_adaptive=False),
-                get_duration_input(
-                    default=5.0, min_val=1.2, max_val=12.0, step=0.2, is_int=False
-                ),
-            ]
-            + get_common_video_runtime_inputs(include_offline=True)
-            + [
-                comfy_io.Image.Input("ref_image_1", optional=True),
-                comfy_io.Image.Input("ref_image_2", optional=True),
-                comfy_io.Image.Input("ref_image_3", optional=True),
-                comfy_io.Image.Input("ref_image_4", optional=True),
-            ],
-            hidden=[comfy_io.Hidden.unique_id, comfy_io.Hidden.prompt],
-            outputs=[
-                comfy_io.Video.Output(display_name="video"),
-                comfy_io.Image.Output(display_name="last_frame"),
-                comfy_io.String.Output(display_name="response"),
-            ],
-        )
-
-    @classmethod
-    async def execute(
-        cls,
-        client,
-        prompt,
-        duration,
-        resolution,
-        aspect_ratio,
-        enable_random_seed,
-        seed,
-        generation_count,
-        filename_prefix,
-        save_last_frame_batch,
-        enable_offline_inference,
-        non_blocking,
-        ref_image_1=None,
-        ref_image_2=None,
-        ref_image_3=None,
-        ref_image_4=None,
-    ) -> comfy_io.NodeOutput:
-
-        node_id = cls.hidden.unique_id
-
-        helper = JimengVideoBase()
-        helper.NON_BLOCKING_TASK_CACHE = cls.NON_BLOCKING_TASK_CACHE
-
-        content = []
-        for img in [ref_image_1, ref_image_2, ref_image_3, ref_image_4]:
-            helper._append_image_content(content, img, "reference_image")
-
-        if not content:
-            raise JimengException(get_text("popup_ref_missing"))
-
-        service_tier, execution_expires_after = helper._get_service_options(
-            enable_offline_inference, VIDEO_DEFAULT_TIMEOUT
-        )
-
-        return await helper._common_generation_logic(
-            client,
-            prompt,
-            duration,
-            resolution,
-            aspect_ratio,
-            seed,
-            generation_count,
-            filename_prefix,
-            save_last_frame_batch,
-            non_blocking,
-            node_id,
-            model_name=REF_IMG_2_VIDEO_MODEL_ID,
-            content=content,
-            forbidden_params=["resolution", "ratio", "dur", "frames", "seed"],
-            service_tier=service_tier,
-            execution_expires_after=execution_expires_after,
-            enable_random_seed=enable_random_seed,
-            node_class_type="JimengReferenceImage2Video",
-            workflow_prompt=cls.hidden.prompt,
-        )
-
-
 class JimengProgressTest(comfy_io.ComfyNode):
     """
     Jimeng 进度条测试节点。
@@ -1791,16 +1310,6 @@ class JimengProgressTest(comfy_io.ComfyNode):
     """
     @classmethod
     def define_schema(cls) -> comfy_io.Schema:
-        test_model_options = ["None"]
-        for opt in VIDEO_1_UI_OPTIONS:
-            if opt == "doubao-seedance-1-0-lite":
-                test_model_options.append("doubao-seedance-1-0-lite-t2v")
-                test_model_options.append("doubao-seedance-1-0-lite-i2v")
-            else:
-                test_model_options.append(opt)
-        test_model_options.extend(VIDEO_1_5_UI_OPTIONS)
-        test_model_options.extend(VIDEO_2_UI_OPTIONS)
-
         return comfy_io.Schema(
             node_id="JimengProgressTest",
             display_name="Jimeng Progress Test",
@@ -1813,7 +1322,7 @@ class JimengProgressTest(comfy_io.ComfyNode):
                 JimengClientType.Input("client", optional=True),
                 comfy_io.Combo.Input(
                     "test_model",
-                    options=test_model_options,
+                    options=["None", *VIDEO_2_UI_OPTIONS],
                     default="None",
                 ),
                 comfy_io.Combo.Input(

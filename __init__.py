@@ -170,20 +170,16 @@ _dependencies_ready = check_and_update_dependencies()
 
 if _dependencies_ready:
     from .nodes.nodes_shared import JimengAPIClient
-    from .nodes.nodes_image import JimengSeedream3, JimengSeedream4, JimengSeedream5
-    from .nodes.nodes_video import JimengSeedance1, JimengSeedance1_5, JimengSeedance2, JimengReferenceImage2Video, JimengVideoQueryTasks, JimengProgressTest
+    from .nodes.nodes_image import JimengSeedream4, JimengSeedream5
+    from .nodes.nodes_video import JimengSeedance2, JimengVideoQueryTasks, JimengProgressTest
     from .nodes.nodes_visual import JimengVisualUnderstanding
     from .nodes.quota import JimengQuotaSettings
 
     _registered_nodes = [
         JimengAPIClient,
-        JimengSeedream3,
         JimengSeedream4,
         JimengSeedream5,
-        JimengSeedance1,
-        JimengSeedance1_5,
         JimengSeedance2,
-        JimengReferenceImage2Video,
         JimengVideoQueryTasks,
         JimengProgressTest,
         JimengVisualUnderstanding,

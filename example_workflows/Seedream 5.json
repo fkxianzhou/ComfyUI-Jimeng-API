@@ -63,7 +63,8 @@
       ],
       "outputs": [
         {"name": "images", "type": "IMAGE", "links": [3]},
-        {"name": "response", "type": "STRING", "links": null}
+        {"name": "response", "type": "STRING", "links": null},
+        {"name": "mask", "type": "MASK", "links": null}
       ],
       "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.5.0", "Node name for S&R": "JimengSeedream5"},
       "widgets_values": ["doubao-seedream-5.0-pro", "", "2K (adaptive)", 2048, 2048, 0, "randomize", 1, true, false]
