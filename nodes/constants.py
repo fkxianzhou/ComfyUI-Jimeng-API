@@ -68,12 +68,10 @@ DEFAULT_FILENAME_PREFIX = "Jimeng/Video/Batch/Seedance"
 LOG_TRANSLATIONS = {
     "zh": {
         # 初始化/依赖检查相关
-        "init_sdk_ver_low": "当前 SDK 版本 {current} 过低，正在自动更新至 >= {min}...",
-        "init_sdk_update_ok": "SDK 更新完成。",
-        "init_sdk_not_found": "未检测到 {pkg},正在自动安装...",
-        "init_sdk_install_ok": "SDK 安装完成。",
-        "init_sdk_install_fail": "自动安装失败，请手动安装: {e}",
-        "init_dep_check_err": "依赖检查出错: {e}",
+        "init_sdk_ver_low": "当前 Ark SDK 版本 {current} 过低，需要 >= {min}。",
+        "init_sdk_not_found": "未安装 Ark SDK（{pkg}）。",
+        "init_dep_check_err": "无法加载 Ark SDK：{e}",
+        "init_sdk_repair": "请在终端执行以下命令，然后完全重启 ComfyUI：\n{pip}\n如当前环境没有 pip，但可使用 uv：\n{uv}",
         
         # 控制台信息
         "api_file_not_found": "未找到 API 密钥文件。请将 'api_keys.json.example' 重命名为 'api_keys.json' 并填入您的密钥。",
@@ -252,12 +250,10 @@ LOG_TRANSLATIONS = {
         }
     },
     "en": {
-        "init_sdk_ver_low": "Current SDK version {current} is too low. Auto-updating to >= {min}...",
-        "init_sdk_update_ok": "SDK update completed.",
-        "init_sdk_not_found": "Package {pkg} not found. Installing automatically...",
-        "init_sdk_install_ok": "SDK installation completed.",
-        "init_sdk_install_fail": "Auto-install failed. Please install manually: {e}",
-        "init_dep_check_err": "Dependency check error: {e}",
+        "init_sdk_ver_low": "Ark SDK {current} is too old; version {min} or newer is required.",
+        "init_sdk_not_found": "Ark SDK ({pkg}) is not installed.",
+        "init_dep_check_err": "Could not import the Ark SDK: {e}",
+        "init_sdk_repair": "Run this in a terminal, then fully restart ComfyUI:\n{pip}\nIf pip is unavailable but uv is installed:\n{uv}",
         "api_file_not_found": "Info: API keys file not found. Please rename 'api_keys.json.example' to 'api_keys.json' and fill in your keys.",
         "api_file_empty": "Warning: 'api_keys.json' is empty or not formatted correctly.",
         "api_load_error": "Error: Failed to load 'api_keys.json': {e}",

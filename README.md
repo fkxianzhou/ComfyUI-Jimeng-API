@@ -18,14 +18,27 @@
 
 ## 📦 安装
 
-方式1：  **克隆仓库**:
-打开终端，`cd` 到 ComfyUI 的 `custom_nodes` 目录，运行：
+**用 ComfyUI Manager 安装（推荐）**：搜索 `ComfyUI Jimeng API` 并安装，然后重启 ComfyUI。Manager 会尝试安装节点声明的依赖；如果节点没出现，请查看启动日志。
+
+**手动安装**：在 ComfyUI 的 `custom_nodes` 目录中克隆仓库（也可以解压 ZIP 到该目录）：
 
 ```bash
 git clone https://github.com/fkxianzhou/ComfyUI-Jimeng-API
 ```
 
-方式2： **使用ComfyUI Manager下载**。
+手动安装，或启动日志提示 Ark SDK 缺失、版本过旧时，需要用**运行 ComfyUI 的同一个 Python** 装依赖。进入插件目录（能看到 `requirements.txt`），再运行：
+
+```powershell
+& "<ComfyUI 的 python.exe 路径>" -m pip install -r requirements.txt
+```
+
+这是 Windows PowerShell 的写法。Portable 版用其自带的 `python_embeded/python.exe`；Desktop 或虚拟环境用该环境自己的 Python。macOS/Linux 写成 `"<ComfyUI 的 Python 路径>" -m pip install -r requirements.txt`，不加 PowerShell 的 `&`。如果该环境没有 pip 但已安装 uv，可改用：
+
+```bash
+uv pip install --python "<ComfyUI 的 Python 路径>" -r requirements.txt
+```
+
+补装后完全退出并重新启动 ComfyUI（只刷新网页不够）。节点不会在启动时自行安装或升级 Python 包。
 
 ## ⚙️ 设置：配置 API 密钥
 

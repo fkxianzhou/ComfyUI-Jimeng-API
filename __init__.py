@@ -1,10 +1,13 @@
 import sys
 import traceback
 import logging
-import subprocess
+import shlex
 import locale
 from importlib.metadata import PackageNotFoundError, version as package_version
 from pathlib import Path
+
+from packaging.version import Version
+
 from .nodes.constants import LOG_TRANSLATIONS
 
 _original_print_exception = traceback.print_exception
@@ -111,95 +114,63 @@ def get_init_text(key, **kwargs):
         return msg
 
 
-def check_and_update_dependencies():
-    """
-    检查并自动安装依赖项。
-    在运行时模块缺失或版本低于最低要求时触发安装。
-    """
-    package_name = "volcengine-python-sdk[ark]"
+def check_dependencies():
     distribution_name = "volcengine-python-sdk"
     minimum_version = "5.0.41"
-    requirements_file = Path(__file__).with_name("requirements.txt")
-
     try:
-        import volcenginesdkarkruntime
-        try:
-            current_version = package_version(distribution_name)
-        except PackageNotFoundError:
-            current_version = "0"
-        def _numeric_version(value):
-            parts = []
-            for item in str(value).split("."):
-                digits = "".join(char for char in item if char.isdigit())
-                parts.append(int(digits or 0))
-            return tuple((parts + [0, 0, 0])[:3])
-
-        if _numeric_version(current_version) >= _numeric_version(minimum_version):
-            return True
-        print(
-            get_init_text(
+        current_version = package_version(distribution_name)
+    except PackageNotFoundError:
+        reason = get_init_text("init_sdk_not_found", pkg=distribution_name)
+    else:
+        if Version(current_version) < Version(minimum_version):
+            reason = get_init_text(
                 "init_sdk_ver_low", current=current_version, min=minimum_version
             )
-        )
-    except ModuleNotFoundError:
-        print(get_init_text("init_sdk_not_found", pkg=package_name))
-    except Exception as e:
-        print(get_init_text("init_dep_check_err", e=e))
-        return False
+        else:
+            try:
+                from volcenginesdkarkruntime import Ark
+            except ImportError as e:
+                reason = get_init_text("init_dep_check_err", e=e)
+            else:
+                return
 
-    try:
-        subprocess.check_call(
-            [
-                sys.executable,
-                "-m",
-                "pip",
-                "install",
-                "--disable-pip-version-check",
-                "-r",
-                str(requirements_file),
-            ]
-        )
-        import volcenginesdkarkruntime
-        print(get_init_text("init_sdk_install_ok"))
-        return True
-    except Exception as e:
-        print(get_init_text("init_sdk_install_fail", e=e))
-        return False
+    requirements = str(Path(__file__).with_name("requirements.txt").resolve())
+    if sys.platform == "win32":
+        python, requirements = ("'" + value.replace("'", "''") + "'" for value in (sys.executable, requirements))
+        pip_command = f"& {python} -m pip install -r {requirements}"
+    else:
+        python, requirements = map(shlex.quote, (sys.executable, requirements))
+        pip_command = f"{python} -m pip install -r {requirements}"
+    uv_command = f"uv pip install --python {python} -r {requirements}"
+    raise ImportError(f"[Jimeng API] {reason}\n" + get_init_text(
+        "init_sdk_repair", pip=pip_command, uv=uv_command
+    ))
 
-_dependencies_ready = check_and_update_dependencies()
-
-if _dependencies_ready:
-    from .nodes.nodes_shared import JimengAPIClient
-    from .nodes.nodes_image import JimengSeedream4, JimengSeedream5
-    from .nodes.nodes_video import JimengSeedance2, JimengVideoQueryTasks, JimengProgressTest
-    from .nodes.nodes_visual import JimengVisualUnderstanding
-    from .nodes.quota import JimengQuotaSettings
-
-    _registered_nodes = [
-        JimengAPIClient,
-        JimengSeedream4,
-        JimengSeedream5,
-        JimengSeedance2,
-        JimengVideoQueryTasks,
-        JimengProgressTest,
-        JimengVisualUnderstanding,
-        JimengQuotaSettings,
-    ]
-else:
-    _registered_nodes = []
 
 class JimengExtension(ComfyExtension):
-    """
-    Jimeng 插件扩展类，用于注册节点。
-    """
     async def get_node_list(self) -> list[type]:
-        return _registered_nodes
+        check_dependencies()
+        from .nodes.nodes_shared import JimengAPIClient
+        from .nodes.nodes_image import JimengSeedream4, JimengSeedream5
+        from .nodes.nodes_video import JimengSeedance2, JimengVideoQueryTasks, JimengProgressTest
+        from .nodes.nodes_visual import JimengVisualUnderstanding
+        from .nodes.quota import JimengQuotaSettings
+
+        return [
+            JimengAPIClient,
+            JimengSeedream4,
+            JimengSeedream5,
+            JimengSeedance2,
+            JimengVideoQueryTasks,
+            JimengProgressTest,
+            JimengVisualUnderstanding,
+            JimengQuotaSettings,
+        ]
+
 
 async def comfy_entrypoint() -> ComfyExtension:
-    """
-    ComfyUI 插件入口点。
-    """
     return JimengExtension()
+
 
 try:
     from .docs_generator import sync_web_docs_from_node_defs
