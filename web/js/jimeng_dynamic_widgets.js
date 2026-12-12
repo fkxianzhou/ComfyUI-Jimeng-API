@@ -336,6 +336,12 @@ function refreshAutogrowInputLabels(node) {
     }
 }
 
+function isCurrentFormatWorkflow(node) {
+    return (node.inputs || []).some(
+        (input) => String(input?.name || '').startsWith('model_version.')
+    );
+}
+
 function restoreLegacyWidgetValues(node, data) {
     const order = LEGACY_WIDGET_ORDERS[node.comfyClass];
     const values = data?.widgets_values;
@@ -347,6 +353,20 @@ function restoreLegacyWidgetValues(node, data) {
             if (Array.isArray(data?.size) && data.size.length >= 2) {
                 node.setSize?.([data.size[0], data.size[1]]);
             }
+        }, 120);
+        return;
+    }
+
+
+    if (isCurrentFormatWorkflow(node)) {
+        const restoreSize = () => {
+            if (!Array.isArray(data?.size) || data.size.length < 2) return;
+            node.setSize?.([data.size[0], data.size[1]]);
+        };
+        setTimeout(() => installWidgetWatchers(node), 0);
+        setTimeout(() => {
+            installWidgetWatchers(node);
+            restoreSize();
         }, 120);
         return;
     }
