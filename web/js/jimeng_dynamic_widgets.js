@@ -51,12 +51,6 @@ const TARGET_WIDGETS = [
 ];
 
 const LEGACY_WIDGET_ORDERS = {
-    JimengSeedance2: [
-        'model_version', 'prompt', 'enable_random_seed', 'seed',
-        'control_after_generate', 'resolution', 'aspect_ratio', 'auto_duration',
-        'duration', 'generate_audio', 'enable_web_search', 'generation_count',
-        'filename_prefix', 'save_last_frame_batch', 'non_blocking'
-    ],
     JimengSeedream5: [
         'model_version', 'prompt', 'size', 'width', 'height', 'seed',
         'control_after_generate', 'enable_group_generation', 'max_images',
