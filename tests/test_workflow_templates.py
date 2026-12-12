@@ -150,8 +150,34 @@ class WorkflowTemplateTests(unittest.TestCase):
             node for node in updates["nodes"] if node["type"] == "JimengSeedance2"
         )
         self.assertEqual(seedance25_node["widgets_values"][0], "doubao-seedance-2-5")
-        self.assertEqual(seedance25_node["widgets_values"][5], "720p")
-        self.assertEqual(seedance25_node["widgets_values"][8], 30)
+        self.assertEqual(seedance25_node["widgets_values"][4], "720p")
+        self.assertEqual(seedance25_node["widgets_values"][7], 30)
+
+    def test_seedance_widget_values_match_current_v3_slots(self):
+        for name, duration, output_format in (
+            ("Seedance 2.json", 5, None),
+            ("2.5 Model Updates.json", 30, "mp4"),
+            ("SoulLens Models.json", 30, "mp4"),
+        ):
+            with self.subTest(workflow=name):
+                node = next(
+                    node for node in load_workflow(name)["nodes"]
+                    if node["type"] == "JimengSeedance2"
+                )
+                widget_names = [
+                    item["widget"]["name"] for item in node["inputs"]
+                    if "widget" in item
+                ]
+                values = dict(zip(widget_names, node["widgets_values"], strict=True))
+                self.assertEqual(values["model_version.resolution"], "720p")
+                self.assertEqual(values["model_version.aspect_ratio"], "adaptive")
+                self.assertIs(values["model_version.auto_duration"], False)
+                self.assertEqual(values["model_version.duration"], duration)
+                self.assertEqual(values["model_version.generation_count"], 1)
+                self.assertEqual(
+                    values["model_version.filename_prefix"], "Jimeng/Video/Batch/Seedance"
+                )
+                self.assertEqual(values.get("model_version.output_format"), output_format)
 
     def test_soullens_template_selects_new_models(self):
         nodes = {node["type"]: node for node in load_workflow("SoulLens Models.json")["nodes"]}

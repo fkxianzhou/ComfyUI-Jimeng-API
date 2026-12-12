@@ -87,7 +87,7 @@
         {"name": "response", "type": "STRING", "links": null}
       ],
       "properties": {"cnr_id": "ComfyUI-Jimeng-API", "ver": "2.5.0", "Node name for S&R": "JimengSeedance2"},
-      "widgets_values": ["doubao-seedance-2-5", "", true, 0, "randomize", "720p", "adaptive", false, 30, true, false, 1, "Jimeng/Video/Batch/Seedance", false, false, "mp4"]
+      "widgets_values": ["doubao-seedance-2-5", "", true, 0, "720p", "adaptive", false, 30, true, false, 1, "Jimeng/Video/Batch/Seedance", false, false, "mp4"]
     },
     {
       "id": 4,
